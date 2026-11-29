@@ -23,12 +23,16 @@ rem can be made from discs already on the USB, else the first: en_office_95_pro_
 rem (served whole). Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes
 rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
 rem saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_office_95_pro_cd1.exe + en_office_95_pro_cd2.exe. Each is a file whose SHA-1, size and MD5 in archive.org's own
+rem list match those files.rg-adguard.net lists, and it's checked against the SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional 95" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/bde53206-d556-158a-6ba7-b5fe9e4e59c7" ^
     -Hash "4c72c67fc1cffbe95d011aff32def91a1e9e3ec34c58cd6c382a7a60282c9b11,7d7b541d4bab2a8469b6dde475e07d292fbe83f5ffd55a2367ed439f3873b2e2" ^
     -RgAdguard "df13b1f7-974e-1cbd-357c-88275d50b652+95445e67-82c1-a2f9-b192-afa6212ebae0" ^
+    -ArchiveOrg "https://archive.org/download/en_office_95_pro/en_office_95_pro_cd1.exe+https://archive.org/download/en_office_95_pro/en_office_95_pro_cd2.exe" ^
     -Note "Microsoft no longer offers Office Professional 95. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/bde53206-d556-158a-6ba7-b5fe9e4e59c7."
 call :result
 

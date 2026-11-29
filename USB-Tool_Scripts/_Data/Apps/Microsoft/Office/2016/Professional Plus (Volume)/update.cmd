@@ -25,12 +25,19 @@ rem can be made from discs already on the USB, else the first:
 rem SW_DVD5_Office_Professional_Plus_2016_W32_English_MLF_X20-41353.ISO (served whole). Patches are applied with
 rem SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a time,
 rem and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem SW_DVD5_Office_Professional_Plus_2016_W32_English_MLF_X20-41353.ISO; or
+rem en_office_professional_plus_2016_x86_x64_dvd_6962141.iso; or
+rem SW_DVD5_Office_Professional_Plus_2016_64Bit_English_MLF_X20-42432.ISO. Each is a file whose SHA-1, size and MD5 in
+rem archive.org's own list match those files.rg-adguard.net lists, and it's checked against the SHA-256s above before
+rem it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional Plus 2016 (Volume)" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/717f3a41-0751-e812-1705-1fda71b770d7" ^
     -Hash "c152aa8d31e2186e8baf221000c192296b02b9db869b10e4749388ec01e86200,5241d12cb4983d88c5569914aeb7426640eecfb1e3f717bec3915ccf6c39978b,7a595447b5bd37b03a3041247b771bae23214ec6add84079d7c48ab67ec8bc71" ^
     -RgAdguard "0cedc427-b9b2-f26f-c7b2-364980cf77a8" ^
+    -ArchiveOrg "https://archive.org/download/officemsivl/SW_DVD5_Office_Professional_Plus_2016_W32_English_MLF_X20-41353.ISO,https://archive.org/download/en_office_professional_plus_2016_x86_x64_dvd_6962141_201912/en_office_professional_plus_2016_x86_x64_dvd_6962141.iso,x64=https://archive.org/download/archive_20260927_144554-sw_dvd5_office_professional_plus_20-20260927_144554-ba72/SW_DVD5_Office_Professional_Plus_2016_64Bit_English_MLF_X20-42432.ISO" ^
     -Note "Microsoft only offers Office Professional Plus 2016 (Volume) to volume licence customers, not as a public download. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/717f3a41-0751-e812-1705-1fda71b770d7."
 call :result
 

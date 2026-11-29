@@ -22,12 +22,16 @@ rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free 
 rem can be made from discs already on the USB, else the first: en_office_2003_service_pack_3_x86.exe (served whole).
 rem Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one
 rem connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_office_2003_service_pack_3_x86.exe. Each is a file whose SHA-1, size and MD5 in archive.org's own list match
+rem those files.rg-adguard.net lists, and it's checked against the SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office 2003 Service Pack 3" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/e9caf14a-f719-1ad8-9eca-9d1602911c16" ^
     -Hash "1b8fb3b474542bf6309491cf8d146e8a0f7b060ff238bc2d646fb6af62f766d4,cc92816f0f79845c1ace0ec2b1b05400868829b84cda255490a639459484b599" ^
     -RgAdguard "80e026bc-fdd0-3a1c-4479-0d7e79fd0785" ^
+    -ArchiveOrg "https://archive.org/download/en_office_2003_service_pack_3_x86.exe/en_office_2003_service_pack_3_x86.exe" ^
     -Note "Microsoft no longer offers Office 2003 Service Pack 3 (KB923618) as a download of its own. Put it in Installer\x86. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/e9caf14a-f719-1ad8-9eca-9d1602911c16."
 call :result
 

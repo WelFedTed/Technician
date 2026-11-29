@@ -32,12 +32,17 @@ rem can be made from discs already on the USB, else the first:
 rem en_visio_professional_2013_with_sp1_x86_and_x64_dvd_3910950.iso (served whole). Patches are applied with
 rem SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a time,
 rem and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_visio_professional_2013_with_sp1_x86_and_x64_dvd_3910950.iso; or en_visio_professional_2013_x86_1123796.exe. Each
+rem is a file whose SHA-1, size and MD5 in archive.org's own list match those files.rg-adguard.net lists, and it's
+rem checked against the SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Visio Professional 2013 (Volume)" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/e4c0ea51-bedb-cd4c-5d68-c3c77ad52a6f" ^
     -Hash "849108ee06c8a4b6d31beda7fc608819dda14864aa3861239ce35d42d1829c96,2e626bf83e2c42f07ca3feae92e2a636deef0118a90efad7c84f3acae1553b97,cdaafc65b1f55b6006e89dbb88f0687f722c1ee1cb10e1a51803cfaca0d2be22,65cc6286b025f8fe87b2b3d46acd1a6c82a224fa9efdf99506441995de1c4c9a,406ea1ad02efcf6f10458336e558e7af458626748b6e30782238d3aaacaf2d97,2798082ed24fe6551215aee7315fc75406276dd65a237c7ddff1ef018fa1f883,c6d08074b78130b041606b93bf8c2ee09a85903642c428da7bb8308f489fe951,0937def836b498e00fb1bd8330599d42a62dfb73e78e7780f62a2c3c50eca11d,bf273dde1e039c7be1b5eec0afdc421f061739ad1ac53bb98d6d1a74c872810a,b9ede93661bcd1f70dfe5fa3a4f0ef086065b0f26e065cb244d314b282361b91,45154a818030970c2059247989a275229bd7857eae09088e195aabf689135457" ^
     -RgAdguard "8671e0aa-83cd-b7f3-ef97-0609a7d4d676" ^
+    -ArchiveOrg "https://archive.org/download/ms-office-visio-2013-pro-msdn-iso/en_visio_professional_2013_with_sp1_x86_and_x64_dvd_3910950.iso,https://archive.org/download/en_visio_professional_2013_x86_1123796/en_visio_professional_2013_x86_1123796.exe" ^
     -Note "Microsoft only offers Visio Professional 2013 (Volume) to volume licence customers, not as a public download. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/e4c0ea51-bedb-cd4c-5d68-c3c77ad52a6f and https://files.rg-adguard.net/files/57d2a31a-5c27-0dd8-60ec-9dbb4bdd0231."
 call :result
 

@@ -30,12 +30,18 @@ rem can be made from discs already on the USB, else the first:
 rem en_office_professional_plus_2010_with_sp1_x86_x64_dvd_730330.iso (served whole). Patches are applied with
 rem SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a time,
 rem and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_office_professional_plus_2010_with_sp1_x86_x64_dvd_730330.iso; or
+rem en_office_professional_plus_2010_x64_515489.exe; or en_office_professional_plus_2010_x86_515486.exe. Each is a file
+rem whose SHA-1, size and MD5 in archive.org's own list match those files.rg-adguard.net lists, and it's checked against
+rem the SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional Plus 2010" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/1b21a93f-4ae3-d9f3-c78e-df7f69665534" ^
     -Hash "8844ab9098a18ccb382c143dd3922770999476c1fff9e8450e6b4a57da361017,9a120868ba7776fd784d1303e8bc90a1ab1519df73615b61f324c02ff2d2df44,c9fab9191e868311064888f8fee5480e913855a74a7094bc4c43232b0ad15d9d,1719a38b618163c55a45431c7771af2902b10790497df32c27c2a6e41330cdb9,ca82ecb430cc4eefde43c5fabd2ca2ce4eb5bbb086d9cf860c54e09c7d91ea6f,0ce81e0a59b665339e7b09c71c9c9516617cf2a8348a010b3740ef6fd9704895,46bf3ef69d757f9d39aa68ee2afa1a2bee0adb288e4c76f1b690f21c1b026b86,ce8e58a4a095a3335b7965f9f913caf47caa20e5e76c3b51aeac493a36ceae1c,38457021494137d8115ae853bcdff78f830a339cfa8ee78b3fa92fc1cb69b03b" ^
     -RgAdguard "b26947bd-d913-9d2f-8106-33b10ac11eff" ^
+    -ArchiveOrg "https://archive.org/download/en_office_professional_plus_2010_with_sp1_x86_x64_dvd_730330_202609/en_office_professional_plus_2010_with_sp1_x86_x64_dvd_730330.iso,x64=https://archive.org/download/en_office_professional_plus_2010_x64_515489_202601/en_office_professional_plus_2010_x64_515489.exe,https://archive.org/download/office-2010-msdn-iso-exe-proplus-standard-collection/en_office_professional_plus_2010_x86_515486.exe" ^
     -Note "Microsoft only offers Office Professional Plus 2010 to volume licence customers, not as a public download. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/1b21a93f-4ae3-d9f3-c78e-df7f69665534 and https://files.rg-adguard.net/files/a6167f06-0e29-e88d-2819-2680bf161405."
 call :result
 

@@ -21,12 +21,17 @@ rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free 
 rem can be made from discs already on the USB, else the first: en_office_xp_professional_cd_x10-29102.iso (served
 rem whole). Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes above. It's
 rem slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_office_xp_professional_cd_x10-29102.iso; or en_office_xp_pro.iso. Each is a file whose SHA-1, size and MD5 in
+rem archive.org's own list match those files.rg-adguard.net lists, and it's checked against the SHA-256s above before
+rem it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional XP" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/747b35b0-0c7c-7154-6c66-f187740aa18c" ^
     -Hash "39a245315c05c0de8647bb3db5e13616b7290affad2c8ac3f5ca8434d8a67108,934e09e0679a1118afc9d48051aeb90f09ff99194f35fb090756ba3ae3f498a9" ^
     -RgAdguard "a3503421-b026-f824-403a-9718bbc84099" ^
+    -ArchiveOrg "https://archive.org/download/x10-29102/en_office_xp_professional_cd_x10-29102.iso,https://archive.org/download/officemsivl/en_office_xp_pro.iso" ^
     -Note "Microsoft no longer offers Office Professional XP. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/747b35b0-0c7c-7154-6c66-f187740aa18c."
 call :result
 

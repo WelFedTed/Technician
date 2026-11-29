@@ -32,12 +32,16 @@ rem can be made from discs already on the USB, else the first:
 rem en_project_professional_2010_with_sp1_x86_x64_dvd_730314.iso (served whole). Patches are applied with SmartVersion's
 rem smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a time, and one app at a
 rem time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_project_professional_2010_x86_x64_dvd_515554.iso. Each is a file whose SHA-1, size and MD5 in archive.org's own
+rem list match those files.rg-adguard.net lists, and it's checked against the SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Project Professional 2010" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/1b21a93f-4ae3-d9f3-c78e-df7f69665534" ^
     -Hash "bb524a16d9b4c2b8a4b00b3a34c04c693c1452037cf19766e1be300b8bb44ba2,2b8dd6b37506d07cae48fcae4928000ca793adb40d63e38fc65f9026adb2a664,a866a7ab5dc1f9cadaf8d04ceb9bbb5a82d6cf8d38fc1e20cde803e5e317d01c,2b48661f632aed40c9b18541c68d318e5d0680ef8f7eb8f11ec3825c5efbc887,df274016c96ecfab3da957883532ee03dfa008083b68753b989dae1f8859b3b5,1735f7dbc263b2ef8ebe3940dc95db31293b9c4a6b502ef4d0c852deee876fab,f43764e6b61df54bd7766fbce3107947d7f2dede17e4081d942d30065c93f5b2,4248d2c171b83b9ef194c8744d8d1b2c358bba5e03dfefbf3015afeed7b102aa,a872e247d0068f9c19332d729c0760f89631b1d6a780849e3ca67f424490ba0e,70ed97f4e40dd84add89af28727d1937d5e9c481f1476adc6fdda40b08e9297d,d13299e52380cef04a74d93acf836278903f11b070588fd6ee0498044bf4dc6c" ^
     -RgAdguard "0bd89b30-13e6-6951-56e5-6bf61536eca8" ^
+    -ArchiveOrg "https://archive.org/download/en_project_professional_2010_x86_x64_dvd_515554_202501/en_project_professional_2010_x86_x64_dvd_515554.iso" ^
     -Note "Microsoft no longer offers Project Professional 2010. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/1b21a93f-4ae3-d9f3-c78e-df7f69665534 and https://files.rg-adguard.net/files/a6167f06-0e29-e88d-2819-2680bf161405."
 call :result
 

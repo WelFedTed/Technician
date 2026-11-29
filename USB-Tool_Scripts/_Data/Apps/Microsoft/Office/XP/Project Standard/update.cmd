@@ -22,12 +22,16 @@ rem Professional's en_project_pro_2002a.iso: only the patch is downloaded when t
 rem too, just to make it). Patches are applied with SmartVersion's smv.exe, and what's made is checked against the
 rem hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left
 rem to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_project_std_2002a.iso. Each is a file whose SHA-1, size and MD5 in archive.org's own list match those
+rem files.rg-adguard.net lists, and it's checked against the SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Project Standard 2002" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/51731c72-e1e6-71be-2efd-a2c8aa42e1aa" ^
     -Hash "066b8fd209770bf4c290deadd40d308e961137261b4d241a1e9db1f7b17b482d" ^
     -RgAdguard "87d79023-0a3a-f1e3-c63b-4f3eb68bfdb3" ^
+    -ArchiveOrg "https://archive.org/download/en_project_std_2002a/en_project_std_2002a.iso" ^
     -Note "Microsoft no longer offers Project Standard 2002. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/51731c72-e1e6-71be-2efd-a2c8aa42e1aa."
 call :result
 

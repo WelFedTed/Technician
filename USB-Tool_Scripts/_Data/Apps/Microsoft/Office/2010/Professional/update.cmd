@@ -22,12 +22,17 @@ rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free 
 rem can be made from discs already on the USB, else the first: Office_Pro_2010_English_x32.exe (served whole). Patches
 rem are applied with SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one
 rem connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem Office_Pro_2010_English_x32.exe; or Office_Pro_2010_English_x64.exe. Each is a file whose SHA-1, size and MD5 in
+rem archive.org's own list match those files.rg-adguard.net lists, and it's checked against the SHA-256s above before
+rem it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional 2010" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/a6167f06-0e29-e88d-2819-2680bf161405" ^
     -Hash "8ecb3f499ffbb3148d1da933fbee789bcf72c33e630f01740b79d5f9f2a82ee7,f3edf6068a78d998cee78f0dbfda9f5b4c7ba4eb94a237cc28724214d35f5e90" ^
     -RgAdguard "67914d89-0b1a-2f3a-b3ce-5ef9d1c630fa" ^
+    -ArchiveOrg "https://archive.org/download/officepro2010englishx64/Office_Pro_2010_English_x32.exe,x64=https://archive.org/download/officepro2010englishx64/Office_Pro_2010_English_x64.exe" ^
     -Note "Microsoft no longer offers Office Professional 2010. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/a6167f06-0e29-e88d-2819-2680bf161405."
 call :result
 

@@ -24,12 +24,17 @@ rem can be made from discs already on the USB, else the first: en_office_enterpr
 rem (served whole). Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes
 rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
 rem saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_office_enterprise_2007_united_states_x86_cd_481472.iso; or Microsoft_Office_2007_Enterprise.iso. Each is a file
+rem whose SHA-1, size and MD5 in archive.org's own list match those files.rg-adguard.net lists, and it's checked against
+rem the SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Enterprise 2007" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d" ^
     -Hash "69e4cc58d43bc5c252145813baf01376d9378232d2cb77a0ac43479978a75990,f0f40578b72d12c31a35370f0e792175123b086a0832c2c4534ddbe37d75ad04,3e23faac0dffe9bcc1bb70231ec9c671d132ae08f52f3f451a54755c2af17e8c" ^
     -RgAdguard "9525e153-bae0-100b-e629-e329337bb7af" ^
+    -ArchiveOrg "https://archive.org/download/office_enterprise_2007/en_office_enterprise_2007_united_states_x86_cd_481472.iso,https://archive.org/download/office2007_enterprise_en_vl_msdn/Microsoft_Office_2007_Enterprise.iso" ^
     -Note "Microsoft no longer offers Office Enterprise 2007. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d."
 call :result
 

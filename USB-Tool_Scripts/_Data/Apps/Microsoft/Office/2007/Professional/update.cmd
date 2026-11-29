@@ -25,12 +25,16 @@ rem can be made from discs already on the USB, else the first:
 rem en_office__professional__2007_united_states_x86__cd_480201.iso (served whole). Patches are applied with
 rem SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a time,
 rem and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_office_professional_2007_cd_x12-42316.iso. Each is a file whose SHA-1, size and MD5 in archive.org's own list
+rem match those files.rg-adguard.net lists, and it's checked against the SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional 2007" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d" ^
     -Hash "00072e60ab7e0086510d7b0571cb6da7d6dc36a767eeaa2791416415cf4745b1,f1476a7ba49a5c1624c6cc04eb93018e0759108f491499cb4728e41e774f3124,e455dacc29cc233d40d66b9da8116fc18c139bd89c31477b517eae9457de5b11,ef7a104e2cd4a75b5ef1cbbdc7d0f51b26ddeefff2bf0c9cf73844fc0c5d76d7" ^
     -RgAdguard "8413e74e-b0fe-cffd-7839-7674f875734c" ^
+    -ArchiveOrg "https://archive.org/download/en_office_professional_2007_cd_x12-42316_202212/en_office_professional_2007_cd_x12-42316.iso" ^
     -Note "Microsoft no longer offers Office Professional 2007. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d."
 call :result
 

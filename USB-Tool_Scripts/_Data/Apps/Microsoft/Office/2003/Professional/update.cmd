@@ -21,12 +21,16 @@ rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free 
 rem can be made from discs already on the USB, else the first: en_office_2003_pro.iso (served whole). Patches are
 rem applied with SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection
 rem at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works: Microsoft
+rem Office 2003.iso. Each is a file whose SHA-1, size and MD5 in archive.org's own list match those files.rg-adguard.net
+rem lists, and it's checked against the SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional 2003" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/6743744c-9504-b7f8-a1b5-eaf6cec1a30a" ^
     -Hash "05ba85b467d93006375f1d3624df1be87f954fe218ef8d716ba1935bd89ce303" ^
     -RgAdguard "2a457325-e4b8-3579-46a2-e8dd96bec6ff" ^
+    -ArchiveOrg "https://archive.org/download/office-2003-pro-enterprise-en-msdn/Microsoft%20Office%202003.iso" ^
     -Note "Microsoft no longer offers Office Professional 2003. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/6743744c-9504-b7f8-a1b5-eaf6cec1a30a."
 call :result
 

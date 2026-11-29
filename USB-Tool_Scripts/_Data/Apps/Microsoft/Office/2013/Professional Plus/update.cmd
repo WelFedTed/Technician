@@ -32,12 +32,18 @@ rem can be made from discs already on the USB, else the first:
 rem en_office_professional_plus_2013_with_sp1_x86_and_x64_dvd_3928186.iso (served whole). Patches are applied with
 rem SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a time,
 rem and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_office_professional_plus_2013_with_sp1_x86_and_x64_dvd_3928186.iso; or
+rem en_office_professional_plus_2013_x64_dvd_1123674.iso; or OfficeProfessionalPlus_x86_en-us.img. Each is a file whose
+rem SHA-1, size and MD5 in archive.org's own list match those files.rg-adguard.net lists, and it's checked against the
+rem SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional Plus 2013" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/e4c0ea51-bedb-cd4c-5d68-c3c77ad52a6f" ^
     -Hash "2a31129a9d85896baf3eaf0a9380232cb16de0fb339675fe2405be22852612b0,236f8faae3f979ec72592a63784bba2f0d614916350c44631221b88ae9dae206,411631d03d6157dcc5ee7b16f25a498761bef2431ee4f170483e0634a0244126,71203f46b6c6c2ed7d4d626eb2454555d3d2ffd5e5f5c1184d153d04950210b1,dbd8a244999754401349bc81ef091e6b75918cb5ab6a638c21a2b8a4934fe93a,446088484ec55ab08f007fc537d4244608e27398069c43f4e412af46dd283e8f,2cd2b353bea26999e8f5ba9692ac086ed9834fe31b9b8cf488715b5fe652e58f,dcef7de8c65517e9299f7a1f3ce9bce89be4b2bdd916231ec3b994796f699dbb,918c88ced03c196ef0681ad68f73bc3ade52548d2f5e51962a5c1fa3cfef14bf,741ecef54c09b2d67b4370a745515ab04bfd4835fffa40c1df339cfdc48b3f40,52c816ccc17283d01f8b159a74f17e57b375223263377766cd27928eaf4e0f65" ^
     -RgAdguard "80e806d7-448e-bd64-9cb9-13edb2c54945" ^
+    -ArchiveOrg "https://archive.org/download/MSOFFICE2013PROPLUSSP1/en_office_professional_plus_2013_with_sp1_x86_and_x64_dvd_3928186.iso,x64=https://archive.org/download/en_office_professional_plus_2013_x64_dvd_1123674/en_office_professional_plus_2013_x64_dvd_1123674.iso,https://archive.org/download/en_office_professional_enterprise_edition_2003_united_states_x86_cd_489281_202511/OfficeProfessionalPlus_x86_en-us.img" ^
     -Note "Microsoft only offers Office Professional Plus 2013 to volume licence customers, not as a public download. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/e4c0ea51-bedb-cd4c-5d68-c3c77ad52a6f and https://files.rg-adguard.net/files/57d2a31a-5c27-0dd8-60ec-9dbb4bdd0231."
 call :result
 

@@ -20,12 +20,16 @@ rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free 
 rem can be made from discs already on the USB, else the first: en_visio_2002_sp2.exe (served whole). Patches are applied
 rem with SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a
 rem time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -ArchiveOrg: when that doesn't work, it's got from the Internet Archive, the first of these that works:
+rem en_visio_2002_sp2.exe. Each is a file whose SHA-1, size and MD5 in archive.org's own list match those
+rem files.rg-adguard.net lists, and it's checked against the SHA-256s above before it's kept.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Visio 2002 Service Pack 2" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/115f59ed-2fa7-6e25-69f9-c2e9990ff193" ^
     -Hash "81887f78bce5fc87f3ab2baa2e513baaeb8505b542ba7a3d1992c5f6673d175c" ^
     -RgAdguard "0fd0b918-11c4-de8d-fee7-a77b73a6d10a" ^
+    -ArchiveOrg "https://archive.org/download/visio2002-pro-msdn-sr1/en_visio_2002_sp2.exe" ^
     -Note "Microsoft no longer offers Visio 2002 Service Pack 2 as a download of its own. Put it in Installer\x86. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/115f59ed-2fa7-6e25-69f9-c2e9990ff193."
 call :result
 

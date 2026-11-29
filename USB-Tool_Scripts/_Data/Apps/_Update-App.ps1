@@ -69,6 +69,8 @@
 #         [-RgAdguard "<file id>,..."]  ... and when nothing's been saved yet, these files are got from
 #                                     files.rg-adguard.net's free download (see Save-FromRgAdguard), into -Into
 #                                     (default x86), then checked against -Hash
+#         [-ArchiveOrg "<link>,..."]  ... and when that doesn't work (or there's none), these copies on the Internet
+#                                     Archive, each checked against -Hash before it's kept (see Save-FromArchiveOrg)
 # Optional 32-bit and ARM64 downloads (the same options with 86 or Arm on the end):
 #   -Url86 / -Link86 / -Asset86 from the same source,
 #   or -UrlFormat86 to build it from the same version -Link captured,
@@ -146,7 +148,7 @@ param(
     [string]$UrlFormat, [string]$UrlFormat86, [string]$UrlFormatArm, [string]$Page86, [string]$PageArm,
     [string]$GitHub, [string]$Asset, [string]$Asset86, [string]$AssetArm,
     [string]$Winget, [string]$WingetType, [string]$WingetScope,
-    [switch]$Manual, [switch]$NoUpdates, [string]$Note, [string]$Action, [string]$ActionText, [string]$RgAdguard,
+    [switch]$Manual, [switch]$NoUpdates, [string]$Note, [string]$Action, [string]$ActionText, [string]$RgAdguard, [string]$ArchiveOrg,
     [string]$SaveAs, [string]$SaveAs86, [string]$SaveAsArm, [string]$Hash, [string]$Hash86, [string]$HashArm,
     [switch]$Extract, [switch]$Sfx, [switch]$Paf, [string]$Into, [string]$Into86, [string]$IntoArm,
     [switch]$Flatten, [switch]$Clean, [string]$Keep, [string]$DataFolder,
@@ -1548,6 +1550,15 @@ function Test-AppFiles([object[]]$jobs, [switch]$Quiet) {
 
 # older versions of this script named undated-version files vunknown_<date>.version;
 # rename them to v<date>.version and refresh the checksums that list the file name
+# The version file's date (when it was last written) records when this app was last checked: it's set whenever the app
+# is found up to date, as well as when it's updated (its contents stay the same, so checksums.sfv and the parity data,
+# which cover it, don't need redoing). Apps that can't be checked without downloading them skip that download when
+# they were already checked today
+function Set-CheckedToday {
+    $file = Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($file) { try { $file.LastWriteTime = Get-Date } catch { } }
+}
+
 function Repair-OldVersionName($file) {
     if ($file.Name -notlike 'vunknown_*') { return }
     $newName = $file.Name -replace '^vunknown_', 'v'
@@ -1763,6 +1774,55 @@ function Save-FromRgAdguard {
     return $savedNames
 }
 
+# -ArchiveOrg "<choice>,<choice>,..." (with -Manual -NoUpdates and -Hash): when nothing's been saved yet and rg-adguard's
+# download didn't work (or there's none), the app is got from the Internet Archive (archive.org), whose users have
+# uploaded copies of these discs. Each choice is a download link there (or several joined with +, eg. a 2-disc set),
+# optionally starting with the build folder for it (eg. "x64=https://archive.org/download/..."; default -Into, or x86),
+# the best first. Only files whose SHA-1 and size in archive.org's own list matched those files.rg-adguard.net lists
+# for the app are named in update.cmd, and each download must have one of the -Hash SHA-256s (rg-adguard's) before
+# it's kept: one that doesn't is deleted, and the next choice is tried. Returns the names of the files saved
+function Save-FromArchiveOrg {
+    $known = @($Hash -split '[,;\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToUpper() })
+    if (-not $known) { throw '-ArchiveOrg needs -Hash, to check what it downloads' }
+    $why = @()
+    foreach ($choice in @($ArchiveOrg -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        $staging = New-StagingPath 'archive-org'
+        New-Item -ItemType Directory -Path $staging | Out-Null
+        $got = @()
+        try {
+            foreach ($part in @($choice -split '\+' | Where-Object { $_ })) {
+                $into = if ($Into) { $Into } else { 'x86' }
+                $url = $part
+                if ($part -match '^(x86|x64|ARM64|Any)=(.+)$') { $into = $Matches[1]; $url = $Matches[2] }
+                $name = [Uri]::UnescapeDataString(($url -split '[?#]')[0].Split('/')[-1])
+                Say "Downloading $name from the Internet Archive..."
+                $temp = Join-Path $staging $name
+                [void](Get-Download $url $temp)
+                $sha = Get-Sha256 $temp
+                if ($known -notcontains $sha) { throw "$name from the Internet Archive isn't a known copy (its SHA-256 is $sha)" }
+                Say "$name matches a known copy (SHA-256 $($sha.Substring(0, 16))...)"
+                $got += [pscustomobject]@{ Temp = $temp; Into = $into; Name = $name }
+            }
+            # (only once every file of the choice is good)
+            $saved = @()
+            foreach ($g in $got) {
+                $folder = Join-Path $AppDir $g.Into
+                New-Item -ItemType Directory -Path $folder -Force | Out-Null
+                Move-Item -LiteralPath $g.Temp -Destination (Join-Path $folder $g.Name) -Force
+                $saved += $g.Name
+                Say "Saved $($g.Name)"
+            }
+            return $saved
+        }
+        catch {
+            $why += $_.Exception.Message
+            Say "WARNING: $($_.Exception.Message)"
+        }
+        finally { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    throw ($why -join '; ')
+}
+
 # Returns the names of the files that don't match (none: all is well)
 function Test-SavedCopy([object[]]$saved) {
     $known = @($Hash -split '[,;\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToUpper() })
@@ -1842,6 +1902,17 @@ if ($Manual) {
             $saved = @(Get-ChildItem -LiteralPath $AppDir -Recurse -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.Extension -notin @('.version', '.sfv', '.par2') -and $_.Name -ne 'update-in-progress.txt' })
         }
+        # still nothing: the Internet Archive's copies, if update.cmd lists any (each checked against -Hash as it's got)
+        if (-not $saved -and $ArchiveOrg) {
+            Say "$(if ($RgAdguard) { 'So' } else { "It isn't on this USB yet, so" }) it's downloaded from the Internet Archive (archive.org)."
+            try { $fetched += @(Save-FromArchiveOrg) }
+            catch {
+                $iaWhy = $_.Exception.Message
+                Say "WARNING: couldn't download it from the Internet Archive: $iaWhy"
+            }
+            $saved = @(Get-ChildItem -LiteralPath $AppDir -Recurse -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Extension -notin @('.version', '.sfv', '.par2') -and $_.Name -ne 'update-in-progress.txt' })
+        }
         if ($saved) {
             if ($Hash -or $VersionFromImage) {
                 $bad = @(Test-SavedCopy $saved)
@@ -1865,6 +1936,7 @@ if ($Manual) {
     }
     Say 'This app has to be updated by hand.'
     if ($rgWhy) { Say "(rg-adguard's download didn't work: $rgWhy)" }
+    if ($iaWhy) { Say "(the Internet Archive's download didn't work: $iaWhy)" }
     if ($Page) { Say "Download it from: $Page" }
     if ($Note) { Say $Note }
     if ($Action) { Say "Or run $Action in the app's folder$(if ($ActionText) { " ($ActionText)" })." }
@@ -2002,6 +2074,7 @@ try {
             Add-DataFolder $jobs
             Repair-OldVersionName $versionFile
             Repair-Checksums
+            Set-CheckedToday
             Say "Already up to date"
             Write-Report 'current'
             exit 0
@@ -2016,7 +2089,33 @@ try {
             Add-DataFolder $jobs
             Repair-OldVersionName $versionFile
             Repair-Checksums
+            Set-CheckedToday
             Say "Already up to date"
+            Write-Report 'current'
+            exit 0
+        }
+    }
+
+    # Some apps can't be checked without downloading them: a fixed link whose server gives no ETag, date or size, a link
+    # that changes on every visit only in its query (eg. a key, like ReNamer's), a link that couldn't be found (so it's
+    # got from MajorGeeks), or a copied site. Those are downloaded on every run to see whether they changed, so one
+    # that was already checked today (its version file's date, see Set-CheckedToday) counts as up to date, unless
+    # something says it has changed (eg. a new link, or a server stamp that's different from last time's)
+    if ($oldRecord -and $versionFile -and $versionFile.LastWriteTime.Date -eq (Get-Date).Date) {
+        $oldLinks = @($oldLines | Where-Object { $_ -like 'link=*' } | ForEach-Object { ($_.Substring(5) -split '\?')[0] })
+        $changed = @($jobs | Where-Object {
+            ($Url -and $_.Stamp -and -not (Test-SameStamp $_.Stamp $oldRecord)) -or
+            (-not $Url -and -not $_.IsSite -and $_.Link -and $oldLines -cnotcontains "link=$($_.Link)" -and $oldLinks -cnotcontains ($_.Link -split '\?')[0])
+        })
+        if ($wingetKey -and $oldLines -cnotcontains $wingetKey) { $changed += 'winget' }
+        $unknown = @($jobs | Where-Object {
+            $_.IsSite -or ($Url -and -not $_.Stamp) -or (-not $Url -and -not $_.Link) -or
+            (-not $Url -and $_.Link -and $oldLines -cnotcontains "link=$($_.Link)" -and $oldLinks -ccontains ($_.Link -split '\?')[0])
+        })
+        if (-not $changed -and $unknown -and (Test-AppFiles $jobs -Quiet)) {
+            Add-DataFolder $jobs
+            Repair-Checksums
+            Say "Already up to date (it can't be checked without downloading it, and it was already checked today)"
             Write-Report 'current'
             exit 0
         }
@@ -2108,6 +2207,7 @@ try {
         Add-DataFolder $jobs
         Repair-OldVersionName $versionFile
         Repair-Checksums
+        Set-CheckedToday
         Say "Already up to date"
         Write-Report 'current'
         exit 0
