@@ -184,9 +184,9 @@ $ProgressPreference = 'SilentlyContinue'
 $userAgent = if ($UserAgent) { $UserAgent } else { 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36' }
 $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
 $toolsDir = Join-Path $env:LOCALAPPDATA 'USB-Tool\tools'
-# the type folder (Installer, Portable or CLI) may not exist yet on the USB
-New-Item -ItemType Directory -Path $AppDir -Force | Out-Null
-$AppDir = (Resolve-Path -LiteralPath $AppDir).Path
+# the type folder (Installer, Portable or CLI) may not exist yet on the USB (-CheckOnly doesn't make it: it changes nothing)
+if (-not $CheckOnly) { New-Item -ItemType Directory -Path $AppDir -Force | Out-Null }
+$AppDir = if (Test-Path -LiteralPath $AppDir) { (Resolve-Path -LiteralPath $AppDir).Path } else { [IO.Path]::GetFullPath($AppDir).TrimEnd('\') }
 # while an update replaces the app's files, this note is in its folder (-AppDir); if the update is stopped
 # part-way (Ctrl+C, the window closed, the USB pulled out), the note is still there, so the next update
 # redoes the app rather than trusting its version file
@@ -267,7 +267,8 @@ function Get-Text([string]$address, [string]$cookieJar) {
 
 # compare version numbers found in a string, eg. "cpu-z_3.02-en.zip" > "cpu-z_2.17-en.zip"
 function Get-VersionKey([string]$text) {
-    $parts = [regex]::Matches($text, '\d+') | ForEach-Object { [long]$_.Value }
+    # (a run of 19 digits or more, eg. a number in a link that isn't a version, would overflow [long]: its first 18 are compared)
+    $parts = [regex]::Matches($text, '\d+') | ForEach-Object { [long]($_.Value.Substring(0, [Math]::Min(18, $_.Value.Length))) }
     return , @($parts)
 }
 
@@ -307,7 +308,10 @@ function Find-PageLink([string]$pattern, [string]$pageUrl = $Page, [string]$form
             Where-Object { ($format -f $_.Groups[1].Value) -eq $best } |
             Select-Object -First 1 | ForEach-Object { $_.Groups[1].Value }
     }
-    $resolved = ([Uri]::new([Uri]$pageUrl, $best)).AbsoluteUri
+    # (resolved as a browser would: against the page's <base href> when it has one, with &amp; and the like decoded)
+    $baseHref = [regex]::Match($html, '<base\s[^>]*href\s*=\s*["'']([^"'']+)["'']', 'IgnoreCase').Groups[1].Value
+    $base = if ($baseHref) { [Uri]::new([Uri]$pageUrl, [Net.WebUtility]::HtmlDecode($baseHref)) } else { [Uri]$pageUrl }
+    $resolved = ([Uri]::new($base, [Net.WebUtility]::HtmlDecode($best))).AbsoluteUri
     if ($jar) { $script:cookieJars[$resolved] = $jar }
     return $resolved
 }
@@ -561,7 +565,8 @@ function Get-MirrorDownload($job, [string]$temp) {
         # MajorGeeks can be behind the maker: never swap the copy here for an older one (versions compared as far as
         # both go, eg. "7.1.2" in the file's name against "7.1.2-35"; a name without a version can't be compared)
         $have = (Get-VersionFromName $script:oldVersionName).Version
-        $named = [regex]::Match((Split-Path -Leaf $finalUrl), '\d+(?:[._]\d+)+').Value
+        # (architecture tags left out first, so eg. x86_64 or _x64_ isn't read as the version)
+        $named = [regex]::Match(((Split-Path -Leaf $finalUrl) -replace '(?i)x86[_-]64|amd64|arm64|aarch64|\bx64\b|\bx86\b|(?<=[_.-])x(64|86|32)(?=[_.-])|win(64|32)|(64|32)-?bit', ''), '\d+(?:[._]\d+)+').Value
         if ($have -and $named) {
             $a = Get-VersionKey $named; $b = Get-VersionKey $have
             for ($i = 0; $i -lt [Math]::Min($a.Count, $b.Count); $i++) {
@@ -875,7 +880,8 @@ function Get-DownloadName([string]$link, [string]$finalUrl, [string]$kind) {
     $fromLink = [Uri]::UnescapeDataString((Split-Path -Leaf ($link.Split('?')[0])))
     $fromFinal = Split-Path -Leaf $finalUrl
     # extensions can be long, eg. .msixbundle
-    $name = if ($fromLink -match '\.[A-Za-z0-9]{2,12}$') { $fromLink } else { $fromFinal }
+    # (not a page's script, eg. download.php?id=1, which the server redirects to the file)
+    $name = if ($fromLink -match '\.[A-Za-z0-9]{2,12}$' -and $fromLink -notmatch '(?i)\.(php|aspx?|jsp|cgi|pl|cfm|html?)$') { $fromLink } else { $fromFinal }
     if ($name -notmatch '\.[A-Za-z0-9]{2,12}$' -and $kind -in @('exe', 'msi', 'zip', '7z', 'rar')) { $name += ".$kind" }
     foreach ($bad in [IO.Path]::GetInvalidFileNameChars()) { $name = $name.Replace([string]$bad, '_') }
     return $name
@@ -913,18 +919,21 @@ function Test-SameStamp([string]$stamp, [string]$record) {
 }
 
 function Get-FileKind([string]$path) {
-    $bytes = [byte[]]::new(8)
+    # (the first 1 KB: a web page can start with a BOM or lines of white space before its first tag)
+    $bytes = [byte[]]::new(1024)
     $stream = [IO.File]::OpenRead($path)
-    try { [void]$stream.Read($bytes, 0, 8) } finally { $stream.Close() }
+    try { $read = $stream.Read($bytes, 0, 1024) } finally { $stream.Close() }
+    if ($read -lt 1024) { $bytes = $bytes[0..([Math]::Max(0, $read - 1))] }
     if ($bytes[0] -eq 0x4D -and $bytes[1] -eq 0x5A) { return 'exe' }
     if ($bytes[0] -eq 0x50 -and $bytes[1] -eq 0x4B) { return 'zip' }
     if ($bytes[0] -eq 0x37 -and $bytes[1] -eq 0x7A -and $bytes[2] -eq 0xBC) { return '7z' }
     # "Rar!"
     if ($bytes[0] -eq 0x52 -and $bytes[1] -eq 0x61 -and $bytes[2] -eq 0x72 -and $bytes[3] -eq 0x21) { return 'rar' }
     if ($bytes[0] -eq 0xD0 -and $bytes[1] -eq 0xCF -and $bytes[2] -eq 0x11) { return 'msi' }
-    $start = [Text.Encoding]::ASCII.GetString($bytes).TrimStart()
+    # (a BOM left out, which ASCII reads as ?, and white space)
+    $start = [Text.Encoding]::ASCII.GetString($bytes).TrimStart([char]0x3F, [char]0xFEFF, ' ', "`t", "`r", "`n")
     # an error or landing page, not a script that happens to start with < (eg. a PowerShell <# comment)
-    if ($start -match '^<(!|html|head|body)') { return 'html' }
+    if ($start -match '^<(!|html|head|body|script|meta|title|link|style|div|\?xml\s[^>]*>\s*<(!|html))') { return 'html' }
     return 'other'
 }
 
@@ -1012,6 +1021,49 @@ function Clear-OldVersion([string]$folder, [string[]]$alsoKeep) {
     } | Remove-Item -Recurse -Force
 }
 
+# -Clean's old version, moved aside (into a staging folder, on the same drive) rather than deleted, until the new
+# version is all in place: if the update fails before then (eg. a file of the app's in use because it's running, or the
+# USB full), or is stopped, Restore-OldVersions puts it back, so the USB keeps a working copy
+$script:oldVersions = @()
+function Move-OldVersionAside([string]$folder, [string[]]$alsoKeep) {
+    if (-not (Test-Path -LiteralPath $folder)) { return }
+    $keepList = $alwaysKeep + @(($Keep -split '[,;]') | ForEach-Object { $_.Trim() } | Where-Object { $_ }) + @($alsoKeep | Where-Object { $_ }) + @($DataFolder | Where-Object { $_ })
+    $backup = New-StagingPath 'old-version'
+    New-Item -ItemType Directory -Path $backup | Out-Null
+    $items = @(Get-ChildItem -LiteralPath $folder -Force | Where-Object { $i = $_; -not ($keepList | Where-Object { $i.Name -like $_ }) })
+    # (what was there, and what's been moved aside so far: kept up to date as it goes, as a move can fail part-way, eg.
+    # a folder with a file in it that's in use)
+    $moved = New-Object Collections.Generic.List[string]
+    $script:oldVersions += [pscustomobject]@{ Folder = $folder; Backup = $backup; Keep = $keepList; Originals = @($items | ForEach-Object Name); Moved = $moved }
+    foreach ($item in $items) {
+        Move-Item -LiteralPath $item.FullName -Destination (Join-Path $backup $item.Name)
+        $moved.Add($item.Name)
+    }
+}
+# puts the old versions moved aside back: what the update put in the folder is removed (anything that wasn't there, and
+# the new copies of what was moved aside), and what was moved aside goes back; what was never moved is left as it is.
+# Returns $true if it could
+function Restore-OldVersions {
+    $ok = $true
+    foreach ($o in @($script:oldVersions)) {
+        try {
+            foreach ($item in @(Get-ChildItem -LiteralPath $o.Folder -Force -ErrorAction SilentlyContinue | Where-Object { $i = $_; -not ($o.Keep | Where-Object { $i.Name -like $_ }) })) {
+                if ($o.Originals -notcontains $item.Name -or $o.Moved.Contains($item.Name)) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
+            }
+            foreach ($item in @(Get-ChildItem -LiteralPath $o.Backup -Force)) { Move-Item -LiteralPath $item.FullName -Destination (Join-Path $o.Folder $item.Name) }
+            Remove-Item -LiteralPath $o.Backup -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        catch { $ok = $false; Say "WARNING: couldn't put the old version back in $($o.Folder) (it's in $($o.Backup)): $($_.Exception.Message)" }
+    }
+    $script:oldVersions = @()
+    return $ok
+}
+# the old versions moved aside, once the new ones are all in place
+function Remove-OldVersions {
+    foreach ($o in @($script:oldVersions)) { Remove-Item -LiteralPath $o.Backup -Recurse -Force -ErrorAction SilentlyContinue }
+    $script:oldVersions = @()
+}
+
 # -DataFolder: make the folder that puts the app in portable mode, in each build folder that has the app
 # (also on installs that are already up to date, so existing copies on the USB get it too)
 function Add-DataFolder([object[]]$jobs) {
@@ -1047,8 +1099,8 @@ function Get-SevenZipFull {
         if ($LASTEXITCODE -ne 0) { throw "Couldn't download 7-Zip" }
         & $sevenZip x $download "-o$unpacked" -y | Out-Null
         if (-not (Test-Path -LiteralPath (Join-Path $unpacked '7z.exe'))) { throw "Couldn't unpack 7-Zip" }
-        # (a 7z folder left incomplete by an older version of this script)
-        if ((Test-Path -LiteralPath $folder) -and -not (Test-Path -LiteralPath $exe)) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
+        # (a 7z folder left incomplete by an older version of this script: without 7z.exe, or without 7z.dll)
+        if ((Test-Path -LiteralPath $folder) -and -not ((Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath (Join-Path $folder '7z.dll')))) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
         Move-ToolIntoPlace $unpacked $folder -Folder
     }
     finally { Remove-Item -LiteralPath $download, $unpacked -Recurse -Force -ErrorAction SilentlyContinue }
@@ -1071,7 +1123,8 @@ function Expand-Paf([string]$installer, [string]$staging) {
     if (Test-Path -LiteralPath $appInfo) {
         $text = [IO.File]::ReadAllText($appInfo)
         foreach ($key in 'DisplayVersion', 'PackageVersion') {
-            $m = [regex]::Match($text, "(?im)^\s*$key\s*=\s*(.+?)\s*$")
+            # ([ \t], not \s, around the value: an empty DisplayVersion= mustn't take the next line as its value)
+            $m = [regex]::Match($text, "(?im)^[ \t]*$key[ \t]*=[ \t]*(\S.*?)[ \t]*\r?$")
             if ($m.Success) { return $m.Groups[1].Value }
         }
     }
@@ -1215,7 +1268,8 @@ public static class UsbToolCrc32 {
     public static string OfFile(string path) {
         uint crc = 0xFFFFFFFFu;
         var buffer = new byte[1 << 20];
-        using (var s = System.IO.File.OpenRead(path)) {
+        // (shared for writing and deleting too: a running app's log or settings file in its folder can still be read)
+        using (var s = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete)) {
             int n;
             while ((n = s.Read(buffer, 0, buffer.Length)) > 0)
                 for (int i = 0; i < n; i++) crc = Table[(crc ^ buffer[i]) & 0xFF] ^ (crc >> 8);
@@ -1431,9 +1485,14 @@ function Write-Checksums {
         try { $crc = [UsbToolCrc32]::OfFile($f.FullName) }
         catch {
             # Defender can block reading a file even after it was copied; leave it out of the checksums
-            if (-not (Test-DefenderBlock $_)) { throw }
-            if ($script:blocked -notcontains $f.Name) { $script:blocked += $f.Name }
-            continue
+            if (Test-DefenderBlock $_) {
+                if ($script:blocked -notcontains $f.Name) { $script:blocked += $f.Name }
+                continue
+            }
+            # (a file another program has locked, eg. a running app's database: left out of the checksums with a
+            # warning, rather than failing an update that has otherwise worked)
+            if (Test-ErrorType $_ ([IO.IOException])) { Say "WARNING: couldn't read $($f.Name) for the checksums (in use?): $($_.Exception.Message)"; continue }
+            throw
         }
         [pscustomobject]@{ Path = $f.FullName.Substring($AppDir.Length).TrimStart('\'); Crc = $crc }
     }
@@ -1462,7 +1521,10 @@ function Write-Parity {
     # par2cmdline-turbo: par2cmdline with much faster maths (about 11x here), making the same parity data
     # (only the packet naming the program that made it differs), which any PAR2 tool can verify and repair with
     # (cached as par2-turbo.exe, so PCs that cached the original par2cmdline's par2.exe get this one)
-    $par2 = Get-Tool 'par2-turbo.exe' 'https://github.com/animetosho/par2cmdline-turbo/releases/download/v1.5.0/par2cmdline-turbo-1.5.0-win-x64.zip' -Zipped -InZip 'par2.exe'
+    # (when par2 can't be got, eg. GitHub blocked on this PC, there's just no parity data this time, rather than an
+    # update that has worked being called failed: Repair-Checksums makes it on a later run)
+    try { $par2 = Get-Tool 'par2-turbo.exe' 'https://github.com/animetosho/par2cmdline-turbo/releases/download/v1.5.0/par2cmdline-turbo-1.5.0-win-x64.zip' -Zipped -InZip 'par2.exe' }
+    catch { Say "WARNING: couldn't get par2, so there's no parity data this time: $($_.Exception.Message)"; return }
     # (5000 blocks, or 4 per file for a download with more than 1250 files: PAR2 needs at least one block per file,
     # and with few spare blocks they get so big that the parity data outgrows the app; it allows up to 32768)
     $fileCount = @(Get-ChildItem -LiteralPath $AppDir -Recurse -File -Force).Count
@@ -1764,20 +1826,29 @@ function Save-FromRgAdguard {
             try { [void]$mutex.WaitOne() } catch [Threading.AbandonedMutexException] { }
             $owned = $true
         }
-        # which choice: one whose discs are all on this USB already, else the first
+        # which choice: one whose discs are all on this USB already, else the first (a choice whose list can't be read, eg. a
+        # file rg-adguard has since removed, is left out, rather than stopping the others)
+        $planWhy = @()
         $plans = foreach ($choice in @($RgAdguard -split '[,;\s]+' | Where-Object { $_ })) {
-            $files = foreach ($id in @($choice -split '\+' | Where-Object { $_ })) {
-                $parts = @(Get-RgAdguardParts $id)
-                $bases = @(foreach ($b in @($parts | Where-Object { $_.Id -ne $id.ToLower() })) {
-                    [pscustomobject]@{ Id = $b.Id; Name = $b.Name; Local = (Find-LocalDisc $b.Name) }
-                })
-                [pscustomobject]@{ Id = $id.ToLower(); Name = ($parts | Where-Object { $_.Id -eq $id.ToLower() }).Name; Bases = $bases }
+            try {
+                $files = foreach ($id in @($choice -split '\+' | Where-Object { $_ })) {
+                    $parts = @(Get-RgAdguardParts $id)
+                    $bases = @(foreach ($b in @($parts | Where-Object { $_.Id -ne $id.ToLower() })) {
+                        [pscustomobject]@{ Id = $b.Id; Name = $b.Name; Local = (Find-LocalDisc $b.Name) }
+                    })
+                    [pscustomobject]@{ Id = $id.ToLower(); Name = ($parts | Where-Object { $_.Id -eq $id.ToLower() }).Name; Bases = $bases }
+                }
+                [pscustomobject]@{ Files = @($files); Ready = -not @($files | ForEach-Object { $_.Bases } | Where-Object { -not $_.Local }) -and @($files | ForEach-Object { $_.Bases }) }
             }
-            [pscustomobject]@{ Files = @($files); Ready = -not @($files | ForEach-Object { $_.Bases } | Where-Object { -not $_.Local }) -and @($files | ForEach-Object { $_.Bases }) }
+            catch { $planWhy += $_.Exception.Message; Say "WARNING: rg-adguard's list for $choice couldn't be read: $($_.Exception.Message)" }
         }
         $plan = @($plans | Where-Object { $_.Ready }) + @($plans) | Select-Object -First 1
-        if (-not $plan) { throw 'update.cmd lists no rg-adguard file to get' }
+        if (-not $plan) { throw $(if ($planWhy) { $planWhy -join '; ' } else { 'update.cmd lists no rg-adguard file to get' }) }
         $smv = $null
+        # each file of the choice is made in a staging folder of its own; they're only put in place once all of them are
+        # made and checked (below), so a disc set isn't left half there, nor a wrong rebuild kept
+        $stagings = @()
+        $madeFiles = @()
         foreach ($file in $plan.Files) {
             $links = ((& $curl -sL --fail --retry 2 --connect-timeout 20 -A $userAgent "https://files.rg-adguard.net/dl/free/$($file.Id)" 2>$null) -join "`n") -replace "`r", ''
             if ($LASTEXITCODE -ne 0) { throw "Couldn't get rg-adguard's download links for $($file.Name)" }
@@ -1788,8 +1859,10 @@ function Save-FromRgAdguard {
                 [pscustomobject]@{ Url = $m.Groups[1].Value; Sha1 = $m.Groups[2].Value }
             }
             $staging = New-StagingPath 'rg-adguard'
+            $stagings += $staging
             New-Item -ItemType Directory -Path $staging | Out-Null
-            try {
+            # (dot-sourced: in this scope, so $madeFiles and $smv are kept)
+            . {
                 # downloads one of the file's 7-Zip archives and unpacks it into $into
                 $get = {
                     param([string]$id, [string]$what, [string]$into)
@@ -1848,17 +1921,31 @@ function Save-FromRgAdguard {
                     New-Item -ItemType Directory -Path $made | Out-Null
                     Move-Item -LiteralPath (Join-Path $baseDir $file.Name) -Destination (Join-Path $made $file.Name)
                 }
-                New-Item -ItemType Directory -Path $folder -Force | Out-Null
-                foreach ($f in Get-ChildItem -LiteralPath $made -File -Recurse) {
-                    Move-Item -LiteralPath $f.FullName -Destination (Join-Path $folder $f.Name) -Force
-                    $savedNames += $f.Name
-                    Say "Saved $($f.Name)"
-                }
+                # (the file itself, when the archive has others too; else all it had)
+                $all = @(Get-ChildItem -LiteralPath $made -File -Recurse)
+                $named = @($all | Where-Object { $_.Name -eq $file.Name })
+                $madeFiles += $(if ($named) { $named } else { $all })
             }
-            finally { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+        # each file checked against -Hash (when update.cmd lists any) before any is put in place
+        $known = @($Hash -split '[,;\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToUpper() })
+        if ($known) {
+            foreach ($f in $madeFiles | Where-Object { $plan.Files.Name -contains $_.Name }) {
+                Say "Checking $($f.Name)..."
+                $sha = Get-Sha256 $f.FullName
+                if ($known -notcontains $sha) { throw "$($f.Name) from rg-adguard isn't one of the known copies (its SHA-256 is $sha)" }
+                Say "$($f.Name) matches a known copy (SHA-256 $($sha.Substring(0, 16))...)"
+            }
+        }
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+        foreach ($f in $madeFiles) {
+            Move-Item -LiteralPath $f.FullName -Destination (Join-Path $folder $f.Name) -Force
+            $savedNames += $f.Name
+            Say "Saved $($f.Name)"
         }
     }
     finally {
+        foreach ($s in @($stagings)) { if ($s) { Remove-Item -LiteralPath $s -Recurse -Force -ErrorAction SilentlyContinue } }
         if ($owned) { $mutex.ReleaseMutex() }
         $mutex.Dispose()
     }
@@ -1956,7 +2043,8 @@ function Test-SavedCopy([object[]]$saved) {
     $name = if ($version) { 'v{0}_{1}.version' -f $version, $dated.ToString('yyyy-MM-dd') } else { 'v{0}.version' -f $dated.ToString('yyyy-MM-dd') }
     if ($script:partKey) { $name = "$($script:partKey).$name" }
     $text = (@('saved=by hand') + $checked + "built=$($dated.ToString('yyyy-MM-dd'))") -join "`r`n"
-    if ($name -ne $script:oldVersionName -or $text -ne $oldText) {
+    # (-CheckOnly changes nothing)
+    if (-not $CheckOnly -and ($name -ne $script:oldVersionName -or $text -ne $oldText)) {
         Get-ChildItem -LiteralPath $AppDir -Filter $script:versionFilter -File | Remove-Item -Force
         [IO.File]::WriteAllText((Join-Path $AppDir $name), $text)
     }
@@ -1978,9 +2066,11 @@ function Test-SavedCopy([object[]]$saved) {
 # version 26H2 [...]" folder's English x64 consumer ISO), downloaded as -RgAdguard does and checked against the SHA-256
 # on its page (read then, as the newest changes every month), else the Internet Archive's copy of that same file (found
 # by its SHA-1 and size in archive.org's own file lists; see Find-ArchiveOrgCopies), checked the same way.
-# Each ISO is saved under the name rg-adguard gives the file with its SHA-256 (eg. Microsoft's
-# Windows11_Client_x64_en-us_26300_9457.iso as en-us_windows_11_consumer_editions_..._x64_dvd_<id>.iso), when it lists it;
-# a copy saved under Microsoft's name before is looked up once and renamed (the version file then says named=).
+# Each ISO is saved under the name rg-adguard gives the file with its SHA-256 (found with its search, in any of its
+# folders: eg. Microsoft's Win10_22H2_English_x64v1.iso as en-us_windows_10_consumer_editions_..._x64_dvd_<id>.iso), when
+# it lists it; a copy saved under Microsoft's name before is looked up once and renamed (the version file then says
+# named=). Its build is from Microsoft's name (Windows 11's), else rg-adguard's folder for it (eg. [19045.2965]), else the
+# ISO's own install.wim (what DISM says, read with the ISO mounted read-only, as DISM itself needs admin).
 # Kept in the folder itself (-Into "."), with -SavedName naming this edition's files (wildcards allowed, eg.
 # "Windows11_Client_x64_*.iso"), and its own version file, by build (eg. 26300.9457). It's up to date when what's here
 # is that build or newer; Microsoft refusing with a copy already here just keeps it.
@@ -2052,17 +2142,73 @@ function Get-RgAdguardNewest {
     if (-not $info.Sha256) { throw "rg-adguard's page for $($file.Name) has no SHA-256" }
     [pscustomobject]@{ Id = $file.Id; Name = $file.Name; Sha256 = $info.Sha256; Sha1 = $info.Sha1; Size = $info.Size; Build = $folder.Build; Folder = $folder.Name }
 }
-# rg-adguard's name for a Windows ISO with this SHA-256 (eg. one Fido got, named Microsoft's way, eg.
-# Win11_25H2_English_x64.iso), or '' when it doesn't list it: the English ISOs in its two newest folders for
-# -RgAdguardNewest (Microsoft's ISO can be a build behind rg-adguard's newest), each page's SHA-256 compared
-function Get-RgAdguardNameFor([string]$sha256) {
-    if (-not $RgAdguardNewest -or -not $sha256) { return '' }
-    foreach ($folder in @(Get-RgAdguardFolders | Select-Object -First 2)) {
-        foreach ($file in @(Get-RgAdguardEnglishFiles $folder | Where-Object { $_.Name -match '\.iso$' })) {
-            if ((Get-RgAdguardFileInfo $file.Id).Sha256 -eq $sha256.ToUpper()) { return $file.Name }
+# the release and build an rg-adguard folder's name gives, eg. "Windows 10, version 22H2 [19045.2965] (Updated May
+# 2023)" gives 22H2 [19045.2965]; '' when it has no build
+function Get-ReleaseFromFolder([string]$folder) {
+    $build = [regex]::Match($folder, '\[(\d+\.\d+)\]').Groups[1].Value
+    if (-not $build) { return '' }
+    $release = [regex]::Match($folder, '(?i)\bversion\s+(\w+)\s*\[').Groups[1].Value
+    if ($release) { "$($release.ToUpper()) [$build]" } else { "[$build]" }
+}
+# the file rg-adguard lists with this SHA-256 (eg. an ISO Fido got, named Microsoft's way, eg. Win10_22H2_English_x64v1.iso),
+# found with its search (which looks in every folder's file names and checksums): its own name (eg.
+# en-us_windows_10_consumer_editions_version_22h2_updated_may_2023_x64_dvd_8ae93bf4.iso, Microsoft's names being its
+# "alternative file names"; a search lists a file once for each of its names, all linking to its one page), its folder's
+# build (eg. [19045.2965]) and release with it (eg. 22H2 [19045.2965]), its page's SHA-256 checked. When more than one
+# page has it, the most detailed: a name like Microsoft's own ISOs' (..._dvd_<id>.iso), else the longest. $null when it
+# doesn't list it
+function Find-RgAdguardFile([string]$sha256) {
+    if (-not $sha256) { return $null }
+    $found = & $curl -g -sSL --fail --retry 2 --connect-timeout 20 -A $userAgent --data-urlencode "search=$($sha256.ToLower())" 'https://files.rg-adguard.net/search' | Out-String
+    if ($LASTEXITCODE -ne 0) { throw "rg-adguard's search didn't answer (curl exit code $LASTEXITCODE)" }
+    $files = foreach ($id in @([regex]::Matches($found, 'href="https://files\.rg-adguard\.net/file/([0-9a-f-]{36})"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique | Select-Object -First 10)) {
+        $page = Get-Text "https://files.rg-adguard.net/file/$id"
+        if ([regex]::Match($page, '<b>SHA-256</b>:</td><td class="desc">([0-9a-fA-F]{64})<').Groups[1].Value -ne $sha256) { continue }
+        $folder = [Net.WebUtility]::HtmlDecode([regex]::Match($page, '<b>Version</b>:</td><td class="desc">\s*([^<]+?)\s*<').Groups[1].Value)
+        [pscustomobject]@{
+            Id = $id
+            Name = [Net.WebUtility]::HtmlDecode([regex]::Match($page, '<b>File</b>:</td><td class="desc">\s*([^<]+?)\s*<').Groups[1].Value)
+            Build = [regex]::Match($folder, '\[(\d+\.\d+)\]').Groups[1].Value
+            Release = Get-ReleaseFromFolder $folder
+            Folder = $folder
         }
     }
-    return ''
+    return @($files | Where-Object { $_.Name } | Sort-Object @{ Expression = { $_.Name -match '_dvd_[0-9a-f]+\.iso$' }; Descending = $true }, @{ Expression = { $_.Name.Length }; Descending = $true }) | Select-Object -First 1
+}
+# a Windows ISO's build, eg. 19045.2965, as DISM /Get-WimInfo gives it (its first image's BUILD and SPBUILD), read from the
+# XML in its sources\install.wim (or .esd), with the ISO mounted read-only (DISM itself needs admin; mounting doesn't).
+# Windows 10 2004 to 22H2 share one base (DISM says 19041 for each): their own build is taken from the version in
+# Microsoft's name (eg. Win10_22H2_English_x64v1.iso, 22H2: 19045). '' when it can't be read
+function Get-IsoBuild([string]$path, [string]$isoName) {
+    try {
+        $image = Mount-DiskImage -ImagePath $path -Access ReadOnly -StorageType ISO -PassThru -ErrorAction Stop
+        try {
+            $drive = ($image | Get-Volume).DriveLetter
+            $wim = Get-ChildItem -LiteralPath "${drive}:\sources" -File -ErrorAction Stop | Where-Object { $_.Name -match '^install\.(wim|esd)$' } | Select-Object -First 1
+            if (-not $wim) { throw 'it has no sources\install.wim or install.esd' }
+            $stream = [IO.File]::OpenRead($wim.FullName)
+            try {
+                $reader = New-Object IO.BinaryReader($stream)
+                if ([Text.Encoding]::ASCII.GetString($reader.ReadBytes(8)) -ne "MSWIM`0`0`0") { throw "its $($wim.Name) isn't a WIM" }
+                # (the WIM header's XML resource: 7 bytes of size and 1 of flags, then its offset)
+                $stream.Position = 0x48
+                $size = [BitConverter]::ToInt64(($reader.ReadBytes(7) + [byte]0), 0)
+                [void]$reader.ReadByte()
+                $offset = $reader.ReadInt64()
+                if ($size -le 0 -or $size -gt 64MB) { throw "its $($wim.Name)'s XML isn't readable" }
+                $stream.Position = $offset
+                $xml = [xml]([Text.Encoding]::Unicode.GetString($reader.ReadBytes([int]$size)).TrimStart([char]0xFEFF))
+            }
+            finally { $stream.Close() }
+        }
+        finally { Dismount-DiskImage -ImagePath $path -ErrorAction SilentlyContinue | Out-Null }
+        $version = @($xml.WIM.IMAGE)[0].WINDOWS.VERSION
+        $base = "$($version.BUILD)"
+        if (-not ($base -match '^\d+$' -and "$($version.SPBUILD)" -match '^\d+$')) { throw "its $($wim.Name) gives no build" }
+        if ($base -eq '19041' -and $isoName -match '(?i)_(20H2|21H1|21H2|22H2)_') { $base = @{ '20H2' = '19042'; '21H1' = '19043'; '21H2' = '19044'; '22H2' = '19045' }[$Matches[1].ToUpper()] }
+        return "$base.$($version.SPBUILD)"
+    }
+    catch { Say "WARNING: couldn't read the ISO's build: $($_.Exception.Message)"; return '' }
 }
 # the Internet Archive's copies of a file rg-adguard lists (from Get-RgAdguardNewest): archive.org items found by
 # searching for its name (without .iso, its _dvd_<id> part, and its general part, eg.
@@ -2128,12 +2274,16 @@ function Get-MsdlLink($ms) {
     if (-not $link) { throw "msdl's cache has no $arch link for it ($(([regex]::Match($answer, '"error"\s*:\s*"([^"]+)"').Groups[1].Value)))" }
     return $link
 }
-# writes this edition's version file: its build, dated today (when it was got)
-function Save-IsoVersion([string]$build, [string]$note) {
+# writes this edition's version file: its build (eg. v19045.2965_2026-11-29.version; v2026-11-29.version when it isn't
+# known), dated when it was got (today, unless given), with where it came from and, once looked up, the name it's saved under
+# and its release from rg-adguard's folder for it (eg. version=22H2 [19045.2965])
+function Save-IsoVersion([string]$build, [string]$note, [string]$named, [string]$got, [string]$release) {
+    if (-not $got) { $got = (Get-Date).ToString('yyyy-MM-dd') }
     Get-ChildItem -LiteralPath $AppDir -Filter $script:versionFilter -File -ErrorAction SilentlyContinue | Remove-Item -Force
-    $name = 'v{0}_{1}.version' -f $(if ($build) { $build } else { 'unknown' }), (Get-Date).ToString('yyyy-MM-dd')
+    $name = if ($build) { "v${build}_$got.version" } else { "v$got.version" }
     if ($script:partKey) { $name = "$($script:partKey).$name" }
-    [IO.File]::WriteAllText((Join-Path $AppDir $name), "saved=$note`r`nbuilt=$((Get-Date).ToString('yyyy-MM-dd'))")
+    $lines = @("saved=$note", "built=$((Get-Date).ToString('yyyy-MM-dd'))") + @($(if ($named) { "named=$named" })) + @($(if ($release) { "version=$release" }))
+    [IO.File]::WriteAllText((Join-Path $AppDir $name), ($lines -join "`r`n"))
 }
 
 # Checked today: every app's last check (its date, and whether it was up to date, updated, or left to be updated by
@@ -2167,17 +2317,57 @@ if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly) {
 if ($Fido -or $RgAdguardNewest) {
     $saved = Get-SavedFiles
     $have = (Get-VersionFromName $script:oldVersionName).Version
+    # (eg. a vunknown_ version file an older version of this script wrote: no build)
+    if ($have -notmatch '^\d+(\.\d+)+$') { $have = '' }
     # each ISO saved is named as files.rg-adguard.net names the file with its SHA-256 (eg. Microsoft's
     # Windows11_Client_x64_en-us_26300_9457.iso as en-us_windows_11_consumer_editions_..._x64_dvd_....iso), when it lists it
+    # (and its build, from rg-adguard's folder for it, eg. [19045.2965], into $script:rgBuild, as Windows 10's names don't say it)
     $rgNamed = {
-        param([string]$path, [string]$name)
+        param([string]$path, [string]$isoName, [string]$sha256)
+        $script:rgBuild = ''
+        $script:rgRelease = ''
         try {
-            $rgName = Get-RgAdguardNameFor (Get-Sha256 $path)
-            if ($rgName -and $rgName -ne $name) { Say "rg-adguard lists it, as ${rgName}: saved under that name"; return $rgName }
-            if (-not $rgName) { Say "(rg-adguard doesn't list this file, so it keeps its own name)" }
+            $rg = Find-RgAdguardFile $(if ($sha256) { $sha256 } else { Get-Sha256 $path })
+            if ($rg) {
+                $script:rgBuild = $rg.Build
+                $script:rgRelease = $rg.Release
+                if ($rg.Name -and $rg.Name -ne $isoName) { Say "rg-adguard lists it, as $($rg.Name) ($($rg.Folder)): saved under that name"; return $rg.Name }
+                Say "rg-adguard lists it under this name ($($rg.Folder))"
+            }
+            else { Say "(rg-adguard doesn't list this file, so it keeps its own name)" }
         }
         catch { Say "WARNING: couldn't look its name up on rg-adguard: $($_.Exception.Message)" }
-        return $name
+        return $isoName
+    }
+    # a copy kept here that was saved under Microsoft's name before rg-adguard's names were used, or whose version file has
+    # no named= line of its own (eg. run onto its built= line) or no build: looked up once, renamed if rg-adguard lists it,
+    # and its version file written again with its build, from rg-adguard's folder for it, else from its install.wim
+    $tidySaved = {
+        $copy = @($saved | Where-Object { $_.Extension -eq '.iso' })[0]
+        $versionPath = if ($script:oldVersionName) { Join-Path $AppDir $script:oldVersionName } else { '' }
+        $versionText = if ($versionPath -and (Test-Path -LiteralPath $versionPath)) { [IO.File]::ReadAllText($versionPath) } else { '' }
+        $haveBuild = $have
+        if ($CheckOnly -or -not $copy -or -not $versionText -or $versionText -match '(?m)^named=' -or ($copy.Name -match '_dvd_[0-9a-f]+\.iso$' -and $haveBuild)) { return }
+        Say "Looking up rg-adguard's name and build for $($copy.Name)..."
+        $newName = & $rgNamed $copy.FullName $copy.Name
+        $newBuild = if ($haveBuild) { $haveBuild } elseif ($script:rgBuild) { $script:rgBuild } else { Get-IsoBuild $copy.FullName $copy.Name }
+        if ($newName -ne $copy.Name) { Rename-Item -LiteralPath $copy.FullName -NewName $newName }
+        $note = [regex]::Match($versionText, '(?m)^saved=(.*?)\r?$').Groups[1].Value
+        Save-IsoVersion $newBuild $(if ($note) { $note } else { "a copy saved before, $($copy.Name)" }) $newName (Get-VersionFromName $script:oldVersionName).Built $script:rgRelease
+        Say "Saved as $newName$(if ($script:rgRelease) { ", version $($script:rgRelease)" } elseif ($newBuild) { ", build $newBuild" })"
+        $true
+    }
+    # the checksums and parity data, as for any app: written again after an ISO's saved or renamed (they list its name),
+    # else written only when missing (eg. ISOs saved before this script wrote them for Windows). A failure to write them
+    # doesn't fail an ISO that's been got: the next run writes them
+    $finishIso = {
+        param([bool]$changed)
+        if ($CheckOnly) { return }
+        try {
+            if ($changed) { Say 'Writing checksums and parity data...'; Write-Checksums; Write-Parity }
+            else { Repair-Checksums }
+        }
+        catch { Say "WARNING: couldn't write the checksums and parity data (the next run writes them): $($_.Exception.Message)" }
     }
     # 1. Microsoft's link, from Fido (this PC asking Microsoft), else 2. from msdl's shared cache (when Microsoft refuses this
     # PC: also with a copy here, so it can still be seen to be up to date, or updated)
@@ -2191,64 +2381,64 @@ if ($Fido -or $RgAdguardNewest) {
         catch { $script:msdlWhy = $_.Exception.Message; Say "WARNING: no link from msdl's cache either: $($script:msdlWhy)" }
     }
     if ($link) {
-        $name = [Uri]::UnescapeDataString(($link -split '\?')[0].Split('/')[-1])
+        $isoName = [Uri]::UnescapeDataString(($link -split '\?')[0].Split('/')[-1])
         # (Windows 11's names have the build, eg. Windows11_Client_x64_en-us_26300_9457.iso; Windows 10's don't)
-        $build = if ($name -match '_(\d{5})_(\d+)\.iso$') { "$($Matches[1]).$($Matches[2])" } else { '' }
-        Say "Microsoft's ISO: $name$(if ($build) { " (build $build)" })"
-        $current = $saved -and (@($saved | Where-Object { $_.Name -eq $name }) -or -not $build -or ($have -match '^\d+(\.\d+)+$' -and [version]$have -ge [version]$build))
+        $build = if ($isoName -match '_(\d{5})_(\d+)\.iso$') { "$($Matches[1]).$($Matches[2])" } else { '' }
+        Say "Microsoft's ISO: $isoName$(if ($build) { " (build $build)" })"
+        $current = $saved -and (@($saved | Where-Object { $_.Name -eq $isoName }) -or -not $build -or ($have -match '^\d+(\.\d+)+$' -and [version]$have -ge [version]$build))
         if ($current) {
             Say "Already up to date ($(@($saved)[0].Name)$(if ($have) { ", build $have" }))"
-            # (a copy saved under Microsoft's name before rg-adguard's names were used: looked up once, and renamed if it lists it)
-            $copy = @($saved | Where-Object { $_.Extension -eq '.iso' })[0]
-            $versionPath = if ($script:oldVersionName) { Join-Path $AppDir $script:oldVersionName } else { '' }
-            if (-not $CheckOnly -and $copy -and $copy.Name -notmatch '_dvd_[0-9a-f]+\.iso$' -and $versionPath -and (Test-Path -LiteralPath $versionPath) -and -not (Select-String -LiteralPath $versionPath -SimpleMatch 'named=' -Quiet)) {
-                Say "Looking up rg-adguard's name for $($copy.Name)..."
-                $newName = & $rgNamed $copy.FullName $copy.Name
-                if ($newName -ne $copy.Name) { Rename-Item -LiteralPath $copy.FullName -NewName $newName }
-                Add-Content -LiteralPath $versionPath -Value "named=$newName"
-            }
+            & $finishIso ([bool](& $tidySaved))
             Write-Report 'current'
             exit 0
         }
         if (-not $ms) { $ms = Get-MicrosoftIsoInfo }
-        if ($CheckOnly) { Say "CHECK: would download $name from $from$(if ($ms -and $ms.Sha256) { ", and check it against the SHA-256 Microsoft publishes for it, $($ms.Sha256)" })"; exit 0 }
-        $staging = New-StagingPath 'windows-iso'
-        New-Item -ItemType Directory -Path $staging | Out-Null
-        try {
-            Say "Downloading $name from $from..."
-            $temp = Join-Path $staging $name
-            [void](Get-Download $link $temp)
-            if ((Get-FileKind $temp) -eq 'html' -or (Get-Item -LiteralPath $temp).Length -lt 100MB) { throw "Microsoft's download isn't an ISO (the link may have expired)" }
-            $script:downloadedBytes += (Get-Item -LiteralPath $temp).Length
-            # (checked against the SHA-256 Microsoft publishes on its download page, when it could be read)
-            if ($ms -and $ms.Sha256) {
+        # (only with the SHA-256 Microsoft publishes for it to check it by: without it, Microsoft's ISO isn't got, and the
+        # next source, checked by rg-adguard's, is tried)
+        if (-not $ms -or -not $ms.Sha256) {
+            $script:microsoftWhy = "Microsoft's download page$(if ($ms) { " ($($ms.Page))" }) didn't give the ISO's SHA-256, so it couldn't be checked"
+            Say "WARNING: $($script:microsoftWhy)"
+        }
+        elseif ($CheckOnly) { Say "CHECK: would download $isoName from $from, and check it against the SHA-256 Microsoft publishes for it, $($ms.Sha256)"; exit 0 }
+        else {
+            $staging = New-StagingPath 'windows-iso'
+            New-Item -ItemType Directory -Path $staging | Out-Null
+            try {
+                Say "Downloading $isoName from $from..."
+                $temp = Join-Path $staging $isoName
+                [void](Get-Download $link $temp)
+                if ((Get-FileKind $temp) -eq 'html' -or (Get-Item -LiteralPath $temp).Length -lt 100MB) { throw "Microsoft's download isn't an ISO (the link may have expired)" }
+                $script:downloadedBytes += (Get-Item -LiteralPath $temp).Length
                 $sha = Get-Sha256 $temp
-                if ($sha -ne $ms.Sha256) { throw "$name isn't the file Microsoft publishes (its SHA-256 is $sha, not $($ms.Sha256), as on $($ms.Page))" }
+                if ($sha -ne $ms.Sha256) { throw "$isoName isn't the file Microsoft publishes (its SHA-256 is $sha, not $($ms.Sha256), as on $($ms.Page))" }
                 Say "SHA256 checked against Microsoft's download page: it's the file it publishes"
+                $saveName = & $rgNamed $temp $isoName $sha
+                # (Windows 10's names don't say its build: rg-adguard's folder for it does, else its install.wim)
+                if (-not $build) { $build = if ($script:rgBuild) { $script:rgBuild } else { Get-IsoBuild $temp $isoName } }
+                # (the new one in first, then the old ones out: if the move fails, the copy here is still whole)
+                New-Item -ItemType Directory -Path $AppDir -Force | Out-Null
+                $target = Join-Path $AppDir $saveName
+                Move-Item -LiteralPath $temp -Destination $target -Force
+                foreach ($old in @($saved | Where-Object { $_.FullName -ne $target })) { Remove-Item -LiteralPath $old.FullName -Force }
             }
-            else { Say "WARNING: Microsoft's download page didn't give its SHA-256, so it couldn't be checked" }
-            $saveName = & $rgNamed $temp $name
-            foreach ($old in $saved) { Remove-Item -LiteralPath $old.FullName -Force }
-            # (the edition's folder, eg. x64, is made when its first ISO is saved)
-            New-Item -ItemType Directory -Path $AppDir -Force | Out-Null
-            Move-Item -LiteralPath $temp -Destination (Join-Path $AppDir $saveName) -Force
+            catch {
+                # (eg. its link had expired, or it wasn't the file Microsoft publishes: the copy here is kept, else the next source's tried)
+                $script:microsoftWhy = $_.Exception.Message
+                Say "WARNING: Microsoft's ISO couldn't be got: $($script:microsoftWhy)"
+            }
+            finally { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
         }
-        catch {
-            # (eg. its link had expired, or it wasn't the file Microsoft publishes: the copy here is kept, else the next source's tried)
-            $script:microsoftWhy = $_.Exception.Message
-            Say "WARNING: Microsoft's ISO couldn't be got: $($script:microsoftWhy)"
-        }
-        finally { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
         if (-not $script:microsoftWhy) {
-            Save-IsoVersion $build "$from, $name$(if ($saveName -ne $name) { " (rg-adguard's name: $saveName)" })"
-            Add-Content -LiteralPath (Join-Path $AppDir (Get-ChildItem -LiteralPath $AppDir -Filter $script:versionFilter -File | Select-Object -First 1).Name) -Value "named=$saveName"
+            Save-IsoVersion $build "$from, $isoName$(if ($saveName -ne $isoName) { " (rg-adguard's name: $saveName)" })" $saveName '' $script:rgRelease
             Say "Saved $saveName$(if ($build) { ", build $build" })"
+            & $finishIso $true
             Write-Report 'updated'
             exit 0
         }
     }
     if ($saved) {
         Say "Keeping the copy already here ($(@($saved)[0].Name)$(if ($have) { ", build $have" }))$(if ($Fido) { '; Microsoft''s may be newer: try again later, or with Update-Tool.cmd /force tomorrow' })"
+        & $finishIso ([bool](& $tidySaved))
         Write-Report 'current'
         exit 0
     }
@@ -2270,13 +2460,12 @@ if ($Fido -or $RgAdguardNewest) {
     try {
         $RgAdguard = $newest.Id
         $Into = '.'
+        # (checked against the SHA-256 on rg-adguard's page before it's put in place: Save-FromRgAdguard checks by -Hash)
+        $Hash = $newest.Sha256
         $got = @(Save-FromRgAdguard)
-        $file = Get-ChildItem -LiteralPath $AppDir -File | Where-Object { $got -contains $_.Name } | Select-Object -First 1
-        if (-not $file) { throw "rg-adguard's download didn't give $($newest.Name)" }
-        $sha = Get-Sha256 $file.FullName
-        if ($sha -ne $newest.Sha256) { Remove-Item -LiteralPath $file.FullName -Force; throw "$($file.Name) isn't the file rg-adguard lists (its SHA-256 is $sha, not $($newest.Sha256))" }
-        Say "SHA256 checked against rg-adguard's page: it's the file it lists"
-        Save-IsoVersion "$($newest.Build)" "files.rg-adguard.net, $($newest.Name)"
+        if (-not @(Get-ChildItem -LiteralPath $AppDir -File | Where-Object { $got -contains $_.Name })) { throw "rg-adguard's download didn't give $($newest.Name)" }
+        Save-IsoVersion "$($newest.Build)" "files.rg-adguard.net, $($newest.Name)" $newest.Name '' (Get-ReleaseFromFolder $newest.Folder)
+        & $finishIso $true
         Write-Report 'updated'
         exit 0
     }
@@ -2286,20 +2475,21 @@ if ($Fido -or $RgAdguardNewest) {
     }
     $copies = @(Find-ArchiveOrgCopies $newest)
     if (-not $copies) { $why += "the Internet Archive has no copy with its SHA-1 and size" }
-    foreach ($url in $copies) {
+    foreach ($iaUrl in $copies) {
         $staging = New-StagingPath 'archive-org'
         New-Item -ItemType Directory -Path $staging | Out-Null
         try {
-            Say "Downloading $($newest.Name) from the Internet Archive ($url)..."
+            Say "Downloading $($newest.Name) from the Internet Archive ($iaUrl)..."
             $temp = Join-Path $staging $newest.Name
-            [void](Get-Download $url $temp)
+            [void](Get-Download $iaUrl $temp)
             $sha = Get-Sha256 $temp
             if ($sha -ne $newest.Sha256) { throw "the Internet Archive's copy isn't the file rg-adguard lists (its SHA-256 is $sha, not $($newest.Sha256))" }
             Say "SHA256 checked against rg-adguard's page: it's the file it lists"
             $script:downloadedBytes += (Get-Item -LiteralPath $temp).Length
             New-Item -ItemType Directory -Path $AppDir -Force | Out-Null
             Move-Item -LiteralPath $temp -Destination (Join-Path $AppDir $newest.Name) -Force
-            Save-IsoVersion "$($newest.Build)" "the Internet Archive ($url), rg-adguard's $($newest.Name)"
+            Save-IsoVersion "$($newest.Build)" "the Internet Archive ($iaUrl), rg-adguard's $($newest.Name)" $newest.Name '' (Get-ReleaseFromFolder $newest.Folder)
+            & $finishIso $true
             Write-Report 'updated'
             exit 0
         }
@@ -2362,8 +2552,8 @@ if ($Manual) {
             if ($Hash -or $VersionFromImage) {
                 $bad = @(Test-SavedCopy $saved)
                 # (a download that isn't one of the known copies is deleted, so the next update tries again)
-                foreach ($name in @($bad | Where-Object { $fetched -contains $_ })) {
-                    Get-ChildItem -LiteralPath $AppDir -Recurse -File -Filter $name | Remove-Item -Force
+                foreach ($badName in @($bad | Where-Object { $fetched -contains $_ })) {
+                    Get-ChildItem -LiteralPath $AppDir -Recurse -File -Filter $badName | Remove-Item -Force
                     Get-ChildItem -LiteralPath $AppDir -Filter $script:versionFilter -File | Remove-Item -Force
                 }
                 if ($bad) {
@@ -2704,7 +2894,8 @@ try {
     foreach ($job in $jobs) {
         if ($Clean -and -not $cleaned[$job.Folder]) {
             # a PortableApps app keeps its settings in Data, next to its launcher
-            Clear-OldVersion $job.Folder @(if ($Paf) { 'Data' })
+            # (moved aside, not deleted, until the new version's all in place: see Move-OldVersionAside)
+            Move-OldVersionAside $job.Folder @(if ($Paf) { 'Data' })
             $cleaned[$job.Folder] = $true
         }
         if ($Extract -or $Paf) {
@@ -2718,12 +2909,16 @@ try {
         }
     }
     Add-DataFolder $jobs
+    # (the new version's all in place: the old one, moved aside, can go)
+    Remove-OldVersions
 
     Say 'Updating version file...'
     Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File | Remove-Item -Force
     $version = Get-Version $jobs
     # no version in the download: the release found with -PageIndex, if any, or just the date
     if (-not "$version".Trim() -or $version -eq 'unknown') { $version = if ($script:indexRelease) { $script:indexRelease } else { 'unknown' } }
+    # (characters a file name can't have, eg. from winget's or a PortableApps installer's version, made _)
+    $version = "$version".Trim() -replace '[\\/:*?"<>|]', '_'
     $buildDate = Get-BuildDate $jobs
     # without a version number the file is just dated, eg. v2026-11-11.version
     $versionName = if ($version -eq 'unknown') { 'v{0}.version' -f $buildDate.ToString('yyyy-MM-dd') }
@@ -2767,7 +2962,13 @@ catch {
             "Add a Defender exclusion for this app folder and $(Get-StagingFolder), or update it by hand."
     }
     Say "FAILED: $message"
-    if ($script:applying) {
+    # (-Clean's old version, moved aside, put back: the copy here is as it was, and its version file still right)
+    if ($script:applying -and $script:oldVersions.Count -and (Restore-OldVersions)) {
+        $script:applying = $false
+        Remove-Item -LiteralPath $inProgress -Force -ErrorAction SilentlyContinue
+        Say 'The update failed part-way through, so the old version was put back.'
+    }
+    elseif ($script:applying) {
         # forget the recorded version so the next run tries again
         Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
         Say 'The update failed part-way through, so check this app folder.'
@@ -2780,6 +2981,11 @@ catch {
 finally {
     # (only reached without a result when it was stopped, eg. with Ctrl+C, which skips the catch block)
     if (-not $script:reported -and -not $CheckOnly) {
+        # (-Clean's old version, moved aside, put back when it was stopped part-way)
+        if ($script:applying -and $script:oldVersions.Count -and (Restore-OldVersions)) {
+            $script:applying = $false
+            Remove-Item -LiteralPath $inProgress -Force -ErrorAction SilentlyContinue
+        }
         if ($script:applying) {
             # forget the recorded version so the next run redoes it
             Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
