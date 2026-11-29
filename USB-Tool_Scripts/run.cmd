@@ -78,6 +78,15 @@ rem ----------------------------------------------------------------------------
 	set "picked="
 	set "key="
 	"%fzf%" --prompt="Run app > " --header="Type to search, Enter starts it, Ctrl+R makes the list again, Esc closes" --layout=reverse --info=inline --delimiter="[|]" --with-nth="{1}" --print-query --expect=ctrl-r --query="%query%" < "%list%" > "%pick%"
+	rem (2: fzf couldn't start, eg. an option an old fzf doesn't know, or a console it can't draw in: its message stays on
+	rem  screen, and the apps are searched by name instead, rather than the window just closing)
+	if "%errorlevel%" == "2" (
+		set "fzf="
+		echo:
+		echo fzf couldn't start here ^(see its message above^), so search by name instead.
+		echo:
+		goto searchByName
+	)
 	if exist "%pick%" for /f "tokens=1* delims=:" %%A in ('findstr /n "^" "%pick%"') do (
 		if "%%A" == "1" set "query=%%B"
 		if "%%A" == "2" set "key=%%B"
@@ -97,6 +106,7 @@ rem ----------------------------------------------------------------------------
 	:noFzf
 	echo fzf isn't on this USB yet ^(Update-Tool.cmd downloads it^), or can't run on this PC, so search by name instead.
 	echo:
+	:searchByName
 	if not defined query set /p "query=Type part of the app's name (or just press Enter for all of them): "
 	rem matching names, numbered by their line in the list (as typed, or else without its spaces, so eg.
 	rem "crystal disk" finds CrystalDiskInfo)

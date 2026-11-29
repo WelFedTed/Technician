@@ -12,7 +12,9 @@ $ErrorActionPreference = 'Stop'
 $skip = @('Installer', 'Portable', 'CLI')
 $lines = New-Object Collections.Generic.List[string]
 function Find-Apps([string]$dir, [string]$shown, [string]$path, [int]$depth) {
-    foreach ($folder in [IO.Directory]::GetDirectories($dir) | Sort-Object) {
+    # (a folder that can't be read, eg. no permission, is left out rather than the whole list failing)
+    $folders = try { [IO.Directory]::GetDirectories($dir) } catch { @() }
+    foreach ($folder in $folders | Sort-Object) {
         $name = [IO.Path]::GetFileName($folder)
         if ($name.StartsWith('_')) { continue }
         if ($depth -gt 1 -and $skip -contains $name) { continue }
@@ -27,5 +29,8 @@ function Find-Apps([string]$dir, [string]$shown, [string]$path, [int]$depth) {
     }
 }
 Find-Apps $Apps.TrimEnd('\') '' '' 1
-$oem = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
-[IO.File]::WriteAllLines($Out, [string[]]$lines, $oem)
+# (the console's code page, as cmd reads the file in it: usually the OEM one, eg. 437 or 850, but 65001 when Windows'
+# "UTF-8 for worldwide language support" is on, which is written without a BOM, as cmd's echo would)
+$codePage = try { [Console]::OutputEncoding.CodePage } catch { [Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage }
+$encoding = if ($codePage -eq 65001) { New-Object Text.UTF8Encoding($false) } else { [Text.Encoding]::GetEncoding($codePage) }
+[IO.File]::WriteAllLines($Out, [string[]]$lines, $encoding)
