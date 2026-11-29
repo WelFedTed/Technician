@@ -7,7 +7,7 @@ rem Notes
 rem ----------------------------------------------------------------------------------------------------
 	rem Lists every app in _Data\Apps to search with fzf: type part of a name (letters in order are enough, eg.
 	rem "wnmrg" for WinMerge), move with the arrow keys or the mouse, Enter starts it, Esc closes without starting
-	rem anything
+	rem anything, Ctrl+R makes the list of apps again (eg. after copying an app's folder in by hand)
 	rem Apps in a group folder are listed too, with spaces for the slashes (eg. _Data\Apps\Nirsoft\ProduKey is
 	rem "Nirsoft ProduKey", _Data\Apps\Microsoft\Sysinternals\TCPView is "Microsoft Sysinternals TCPView"; see Finding the Apps below)
 	rem The app is started with its own launcher, the first it has of: run.cmd (the portable app), install.cmd
@@ -23,6 +23,8 @@ rem ----------------------------------------------------------------------------
 rem Settings
 rem ----------------------------------------------------------------------------------------------------
 	set "apps=%~dp0_Data\Apps"
+	rem the list of apps, saved so it's there at once (Update-Tool.cmd makes it again at the end of each run; see The Apps)
+	set "index=%apps%\_Index.txt"
 	rem the search typed after run.cmd, word by word without quotes (%* would keep the quotes of eg. run.cmd "o&o",
 	rem leaving the & outside them)
 	set "query="
@@ -37,6 +39,7 @@ rem ----------------------------------------------------------------------------
 	set "found=%list%.found"
 	set "selected="
 	set "shown="
+	set "refreshed="
 
 
 rem The Apps
@@ -47,9 +50,11 @@ rem ----------------------------------------------------------------------------
 		exit /b 1
 	)
 	rem the apps with a launcher, one per line in a file (so names with & or ( ) in them are never read as
-	rem commands), as "<name shown>|<folder from _Data\Apps>", eg. "Nirsoft ProduKey|Nirsoft\ProduKey"
-	type nul > "%list%"
-	call :findApps "%apps%" "" "" 1
+	rem commands), as "<name shown>|<folder from _Data\Apps>", eg. "Nirsoft ProduKey|Nirsoft\ProduKey" (see Finding the Apps below).
+	rem It's saved as _Data\Apps\_Index.txt, so the list is there at once: Update-Tool.cmd makes it again at the end of each
+	rem run, and when it's missing it's made now (in about a second, or a few without PowerShell) and saved. When it's out
+	rem of date (eg. an app copied in by hand), Ctrl+R in the list makes it again, and so does picking an app that's gone.
+	call :loadApps
 
 
 rem Pick One
@@ -66,9 +71,23 @@ rem ----------------------------------------------------------------------------
 	if not defined fzf goto noFzf
 
 	rem (fzf draws in the window itself; only the chosen name goes to the file. Esc leaves it empty)
-	rem (only the name before the | is shown and searched)
-	"%fzf%" --prompt="Run app > " --header="Type to search, Enter starts it, Esc closes" --layout=reverse --info=inline --delimiter="[|]" --with-nth=1 --query="%query%" < "%list%" > "%pick%"
-	if exist "%pick%" for /f "usebackq tokens=1* delims=|" %%A in ("%pick%") do (
+	rem (only the name before the | is shown and searched. The file has 3 lines: what was typed, the key that ended it,
+	rem  ctrl-r or none for Enter, and the line chosen; numbered by findstr, as for /f skips empty lines)
+	:pick
+	set "picked="
+	set "key="
+	"%fzf%" --prompt="Run app > " --header="Type to search, Enter starts it, Ctrl+R makes the list again, Esc closes" --layout=reverse --info=inline --delimiter="[|]" --with-nth=1 --print-query --expect=ctrl-r --query="%query%" < "%list%" > "%pick%"
+	if exist "%pick%" for /f "tokens=1* delims=:" %%A in ('findstr /n "^" "%pick%"') do (
+		if "%%A" == "1" set "query=%%B"
+		if "%%A" == "2" set "key=%%B"
+		if "%%A" == "3" set "picked=%%B"
+	)
+	if /i "%key%" == "ctrl-r" (
+		echo Making the list of apps again...
+		call :refreshApps
+		goto pick
+	)
+	if defined picked for /f "tokens=1* delims=|" %%A in ("%picked%") do (
 		set "shown=%%A"
 		set "selected=%%B"
 	)
@@ -118,6 +137,18 @@ rem ----------------------------------------------------------------------------
 	for %%S in (run.cmd install.cmd cli.cmd) do (
 		if not defined script if exist "%apps%\%selected%\%%S" set "script=%apps%\%selected%\%%S"
 	)
+	rem (an app that's gone since the list was made: the list is made again, once, and it's picked from again)
+	if not defined script if not defined refreshed (
+		setlocal EnableDelayedExpansion
+		echo "!shown!" isn't on this USB any more ^(the list of apps was out of date^), so the list has been made again.
+		endlocal
+		set "refreshed=1"
+		set "selected="
+		call :refreshApps
+		pause
+		if defined fzf goto pick
+		goto noFzf
+	)
 	if not defined script (
 		setlocal EnableDelayedExpansion
 		echo Couldn't find a launcher for "!shown!".
@@ -125,7 +156,7 @@ rem ----------------------------------------------------------------------------
 		pause
 		goto cleanUp
 	)
-	del /q "%list%" "%pick%" "%found%" 2>nul
+	del /q "%list%" "%list%.all" "%pick%" "%found%" 2>nul
 	rem (the name through delayed expansion, so & or ( ) in it, eg. "O&O ShutUp10++", aren't read as commands)
 	setlocal EnableDelayedExpansion
 	title !shown!
@@ -135,35 +166,64 @@ rem ----------------------------------------------------------------------------
 	exit /b
 
 :cleanUp
-	del /q "%list%" "%pick%" "%found%" 2>nul
+	del /q "%list%" "%list%.all" "%pick%" "%found%" 2>nul
 	exit /b
 
 
 rem Finding the Apps
 rem ----------------------------------------------------------------------------------------------------
-	rem :findApps <folder> <its path from _Data\Apps, with a \ after it> <its name shown, with a space after it> <depth>
-	rem Each folder in it with an update.cmd is an app, listed if it has a launcher. A folder without one is a group
-	rem of apps (eg. Nirsoft\ProduKey, Microsoft\Sysinternals\TCPView), so the apps inside it are found too (up to 4 folders
-	rem down). Folders starting with _ are notes, not apps; download folders (Installer, Portable, CLI) are never
-	rem looked in, as a downloaded app can have an update.cmd of its own (eg. WSUS Offline's client\Update.cmd).
-	rem (the names stay in quotes and for variables, so & or ( ) in them aren't read as commands)
-	:findApps
-	for /f "delims=" %%D in ('dir /b /ad /on "%~1" 2^>nul ^| findstr /v /b "_"') do call :findApp "%~1\%%D" "%~2%%D" "%~3%%D" %~4
-	exit /b
-
-	:findApp
-	if not "%~4" == "1" for %%T in (Installer Portable CLI) do if /i "%~nx1" == "%%T" exit /b
-	if exist "%~1\update.cmd" (
-		if exist "%~1\run.cmd" goto listApp
-		if exist "%~1\install.cmd" goto listApp
-		if exist "%~1\cli.cmd" goto listApp
-		exit /b
+	rem :loadApps: the saved list (_Data\Apps\_Index.txt), else it's made, and saved for next time
+	:loadApps
+	if exist "%index%" for %%L in ("%index%") do if %%~zL GTR 0 (
+		copy /y "%index%" "%list%" >nul
+		if not errorlevel 1 exit /b
 	)
-	if %~4 GEQ 4 exit /b
-	set /a "depth=%~4 + 1"
-	call :findApps "%~1" "%~2\" "%~3 " %depth%
+	call :refreshApps
 	exit /b
 
-	:listApp
-	for %%N in ("%~3|%~2") do >>"%list%" echo(%%~N
+	rem :refreshApps: the list made again (see :findApps), and saved (a drive that can't be written to, eg. a
+	rem write-protected one, just makes it again each time)
+	:refreshApps
+	call :findApps
+	copy /y "%list%" "%index%" >nul 2>&1
+	exit /b
+
+	rem :findApps writes the list. Each folder in _Data\Apps with an update.cmd is an app, listed if it has a launcher. A
+	rem folder without one is a group of apps (eg. Nirsoft\ProduKey, Microsoft\Sysinternals\TCPView), so the apps inside
+	rem it are found too (up to 4 folders down). Folders starting with _ are notes, not apps; download folders
+	rem (Installer, Portable, CLI) are never looked in, as a downloaded app can have an update.cmd of its own (eg. WSUS
+	rem Offline's client\Update.cmd).
+	rem _Data\Apps\_List-Apps.ps1 makes it, in under a second. Without PowerShell (eg. in WinPE), or if that fails, the
+	rem loops below do, in a few seconds: each folder is one pass of a small for /d loop in this window, and only a group
+	rem starts a call (a call, or another program, for every folder made a list of ~1000 folders take 15 s or more, as
+	rem did one big loop: cmd fills in every %%~ in a loop's commands, even those it then skips, on each pass). The file
+	rem is opened once, and sort puts the names in order, whatever order the drive keeps its folders in (FAT32 and exFAT
+	rem don't sort them). The names stay in for variables or in quotes, so & or ( ) in them aren't read as commands.
+	:findApps
+	rem (a list from before, eg. the saved one being made again, is cleared first: a failed helper mustn't leave it as if new)
+	del /q "%list%" "%list%.all" 2>nul
+	rem (PSModulePath is cleared just for this, so Windows PowerShell loads its own modules when started from PowerShell 7)
+	if exist "%apps%\_List-Apps.ps1" (
+		setlocal
+		set "PSModulePath="
+		powershell -NoProfile -ExecutionPolicy Bypass -File "%apps%\_List-Apps.ps1" -Apps "%apps%" -Out "%list%" >nul 2>&1
+		endlocal
+	)
+	if exist "%list%" for %%L in ("%list%") do if %%~zL GTR 0 exit /b
+	> "%list%.all" (
+		for /d %%A in ("%apps%\*") do if exist "%%A\update.cmd" (
+			if exist "%%A\run.cmd" ( echo(%%~nxA^|%%~nxA) else if exist "%%A\install.cmd" ( echo(%%~nxA^|%%~nxA) else if exist "%%A\cli.cmd" echo(%%~nxA^|%%~nxA
+		) else call :findGroup "%%A" "%%~nxA" "%%~nxA" 2
+	)
+	rem (a line whose folder, or a folder above it, starts with _ is left out: after the |, or after a \)
+	findstr /v /r /c:"|_" /c:"\\_" "%list%.all" | sort > "%list%"
+	del /q "%list%.all" 2>nul
+	exit /b
+
+	rem :findGroup <group folder> <its name shown> <its path from _Data\Apps> <depth of the folders in it>
+	:findGroup
+	set /a "next=%~4 + 1"
+	for /d %%B in ("%~1\*") do if /i not "%%~nxB" == "Installer" if /i not "%%~nxB" == "Portable" if /i not "%%~nxB" == "CLI" if exist "%%B\update.cmd" (
+		if exist "%%B\run.cmd" ( for %%N in ("%~2 %%~nxB|%~3\%%~nxB") do echo(%%~N) else if exist "%%B\install.cmd" ( for %%N in ("%~2 %%~nxB|%~3\%%~nxB") do echo(%%~N) else if exist "%%B\cli.cmd" for %%N in ("%~2 %%~nxB|%~3\%%~nxB") do echo(%%~N
+	) else if %~4 LSS 4 call :findGroup "%%B" "%~2 %%~nxB" "%~3\%%~nxB" %next%
 	exit /b

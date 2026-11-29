@@ -183,6 +183,9 @@ rem ----------------------------------------------------------------------------
 
 	if "%doApps%" == "1" call :updateApps
 
+	rem the list of apps run.cmd shows, saved in _Data\Apps\_Index.txt, made again as the apps may have changed
+	call :indexApps
+
 	rem TODO: update PortableApps (the PortableApps folder in the drive root, using portableapps.com releases)
 	rem TODO: upgrade Ventoy on this drive itself (the Ventoy app files are already updated in _Data\Apps\Ventoy)
 
@@ -444,6 +447,19 @@ rem left there, as only its owner knows which app it belongs to.
 	echo:
 	echo "%~1" now has a folder for each app in it, eg. "%~1\%~2":
 	echo move what's in "%~1\%~3" into the %~3 folder of the one it belongs to.
+	exit /b 0
+
+rem run.cmd's list of apps (_Data\Apps\_Index.txt; see run.cmd), made with _Data\Apps\_List-Apps.ps1. If it can't be
+rem made, the old one is deleted, so run.cmd makes it itself instead of showing an out-of-date one
+:indexApps
+	if not exist "%root%_Data\Apps\_List-Apps.ps1" exit /b 0
+	echo:
+	echo Making run.cmd's list of apps...
+	powershell -NoProfile -ExecutionPolicy Bypass -File "%root%_Data\Apps\_List-Apps.ps1" -Apps "%root%_Data\Apps" -Out "%root%_Data\Apps\_Index.txt"
+	if errorlevel 1 (
+		echo Couldn't make it, so run.cmd will make it itself the next time it's started.
+		del /q "%root%_Data\Apps\_Index.txt" 2>nul
+	)
 	exit /b 0
 
 rem an app removed from the repo: its folder on the drive is deleted, with what was downloaded or saved in it (not if the

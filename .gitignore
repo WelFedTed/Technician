@@ -1,2 +1,6 @@
 
 .DS_Store
+
+# written on the drive by the USB tool itself (run.cmd / Update-Tool.cmd's list of apps, and the apps' last checks)
+USB-Tool_Scripts/_Data/Apps/_Index.txt
+USB-Tool_Scripts/_Data/Checked.csv
