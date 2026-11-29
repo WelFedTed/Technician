@@ -65,7 +65,7 @@ rem ----------------------------------------------------------------------------
 	rem clear PSModulePath so Windows PowerShell loads its own modules (it breaks if started from PowerShell 7)
 	set "PSModulePath="
 	rem how many apps to update at once (most of each app's check is waiting for its website; 1 = one at a time)
-	set "parallel=6"
+	set "parallel=10"
 
 	set "doScripts=1"
 	set "doApps=1"
