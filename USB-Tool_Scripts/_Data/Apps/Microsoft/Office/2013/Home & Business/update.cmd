@@ -14,15 +14,15 @@ set "resultRank=0"
 rem Installer (Microsoft's offline installer, the English (en-US) HomeBusinessRetail.img, about 2.2 GB, from the Office
 rem CDN: its link has no version in it, so the server's ETag and size say whether it's changed, and it's only downloaded
 rem again when it has. -Hash is its SHA-256 as files.rg-adguard.net lists it, so a damaged or different download isn't
-rem used; if Microsoft replaces the image, the update fails until the new image's hash is put here. Office 2013's
-rem support ended in April 2023. Office 2013 installed from this offline image can't update itself. It's activated with
-rem its product key or the Microsoft account it was bought with. install.cmd mounts the .img and starts the setup.exe on
-rem it)
+rem used; if Microsoft replaces the image, the update fails until the new image's hash is put here. -VersionFromImage
+rem reads its build from inside it (eg. 16.0.17928.20148). Office 2013's support ended in April 2023. Office 2013
+rem installed from this offline image can't update itself. It's activated with its product key or the Microsoft account
+rem it was bought with. install.cmd mounts the .img and starts the setup.exe on it)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Home & Business 2013" ^
     -Url "https://officecdn.microsoft.com/db/39168d7e-077b-48e7-872c-b232c3e72675/media/en-us/HomeBusinessRetail.img" ^
     -Hash "7dbd11885b9969514d9d9ab80b4b09f328a7fba3ae9a888813c62ff6a81e3f44" ^
-    -Into "x86" -Clean
+    -Into "x86" -Clean -VersionFromImage
 call :result
 
 if /i not "%~1" == "/nopause" pause

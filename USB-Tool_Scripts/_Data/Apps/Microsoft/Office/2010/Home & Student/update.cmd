@@ -16,7 +16,7 @@ rem in October 2020. install.cmd starts the setup.exe on the disc, or mounts an 
 rem setup.exe on that)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Home & Student 2010" ^
-    -Manual -NoUpdates ^
+    -Manual -NoUpdates -VersionFromImage ^
     -Note "Microsoft no longer offers Office Home & Student 2010. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). You can check a copy's SHA-1 or SHA-256 at files.rg-adguard.net, by searching for its file name."
 call :result
 

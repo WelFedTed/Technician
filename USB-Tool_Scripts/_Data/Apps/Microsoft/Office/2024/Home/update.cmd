@@ -14,15 +14,17 @@ set "resultRank=0"
 rem Installer (Microsoft's offline installer, the English (en-US) Home2024Retail.img, about 5.5 GB, from the Office CDN:
 rem its link has no version in it, so the server's ETag and size say whether it's changed, and it's only downloaded
 rem again when it has. -Hash is its SHA-256 as files.rg-adguard.net lists it, so a damaged or different download isn't
-rem used; if Microsoft replaces the image, the update fails until the new image's hash is put here. It's too big for a
-rem FAT32 USB (4 GB a file at most), so the USB needs NTFS or exFAT. Office updates itself once it's installed. It's
-rem activated with its product key or the Microsoft account it was bought with. install.cmd mounts the .img and starts
-rem the setup.exe on it)
+rem used; if Microsoft replaces the image, the update fails until the new image's hash is put here. -VersionFromImage
+rem reads its build from inside it (eg. 16.0.17928.20148). -KnownVersion is the build rg-adguard lists that hash under,
+rem for when it can't be read (eg. on a PC that can't mount images). It's too big for a FAT32 USB (4 GB a file at most),
+rem so the USB needs NTFS or exFAT. Office 2024's support ends in October 2029. Office updates itself once it's
+rem installed. It's activated with its product key or the Microsoft account it was bought with. install.cmd mounts the
+rem .img and starts the setup.exe on it)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Home 2024" ^
     -Url "https://officecdn.microsoft.com/db/492350f6-3a01-4f97-b9c0-c7c6ddf67d60/media/en-us/Home2024Retail.img" ^
     -Hash "288766bf7cddc1525ebd8ff293efd1f88a304a543e012cf0980b7c961fb28b06" ^
-    -Into "x86" -Clean
+    -Into "x86" -Clean -VersionFromImage -KnownVersion "16.0.17928.20148"
 call :result
 
 if /i not "%~1" == "/nopause" pause

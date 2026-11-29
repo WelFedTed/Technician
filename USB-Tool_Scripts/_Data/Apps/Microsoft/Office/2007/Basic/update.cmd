@@ -15,7 +15,7 @@ rem Installer (saved by hand, once: Microsoft no longer offers Office Basic 2007
 rem 2017. install.cmd starts the setup.exe on the disc, or mounts an .iso / .img of it and starts the setup.exe on that)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Basic 2007" ^
-    -Manual -NoUpdates ^
+    -Manual -NoUpdates -VersionFromImage ^
     -Note "Microsoft no longer offers Office Basic 2007. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. You can check a copy's SHA-1 or SHA-256 at files.rg-adguard.net, by searching for its file name."
 call :result
 

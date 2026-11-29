@@ -14,10 +14,15 @@ set "resultRank=0"
 rem Installer (saved by hand, once: Microsoft no longer offers Office Home & Student 2007. Office 2007's support ended
 rem in October 2017. install.cmd starts the setup.exe on the disc, or mounts an .iso / .img of it and starts the
 rem setup.exe on that)
+rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
+rem must be one of these (a disc copied as files can't be checked):
+rem   Office_HS_2007_English_x32.exe (326305224 bytes): https://files.rg-adguard.net/file/3e12bf4c-6c6d-04e4-4e96-2ed40945e9cf
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Home & Student 2007" ^
-    -Manual -NoUpdates ^
-    -Note "Microsoft no longer offers Office Home & Student 2007. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. You can check a copy's SHA-1 or SHA-256 at files.rg-adguard.net, by searching for its file name."
+    -Manual -NoUpdates -VersionFromImage ^
+    -Page "https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d" ^
+    -Hash "558cc3fb8733a9dd3226b342fdb50f97b5aa5acce0cee491ce98eb026df825b3" ^
+    -Note "Microsoft no longer offers Office Home & Student 2007. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d."
 call :result
 
 if /i not "%~1" == "/nopause" pause

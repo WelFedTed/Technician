@@ -14,14 +14,16 @@ set "resultRank=0"
 rem Installer (Microsoft's offline installer, the English (en-US) ProPlus2019Retail.img, about 4.3 GB, from the Office
 rem CDN: its link has no version in it, so the server's ETag and size say whether it's changed, and it's only downloaded
 rem again when it has. -Hash is its SHA-256 as files.rg-adguard.net lists it, so a damaged or different download isn't
-rem used; if Microsoft replaces the image, the update fails until the new image's hash is put here. Office 2019's
-rem support ended in October 2025. Office updates itself once it's installed. It's activated with its product key or the
-rem Microsoft account it was bought with. install.cmd mounts the .img and starts the setup.exe on it)
+rem used; if Microsoft replaces the image, the update fails until the new image's hash is put here. -VersionFromImage
+rem reads its build from inside it (eg. 16.0.17928.20148). -KnownVersion is the build rg-adguard lists that hash under,
+rem for when it can't be read (eg. on a PC that can't mount images). Office 2019's support ended in October 2025. Office
+rem updates itself once it's installed. It's activated with its product key or the Microsoft account it was bought with.
+rem install.cmd mounts the .img and starts the setup.exe on it)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional Plus 2019" ^
     -Url "https://officecdn.microsoft.com/db/492350f6-3a01-4f97-b9c0-c7c6ddf67d60/media/en-us/ProPlus2019Retail.img" ^
     -Hash "a4c2b432be6733cd63b6e97e6499b7cd9aa53bce58193be248fe31e8d01702ee" ^
-    -Into "x86" -Clean
+    -Into "x86" -Clean -VersionFromImage -KnownVersion "16.0.14026.20302"
 call :result
 
 if /i not "%~1" == "/nopause" pause

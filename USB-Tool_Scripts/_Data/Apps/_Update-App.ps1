@@ -63,6 +63,9 @@
 #       [-GitHub <owner/repo>]        counts as up to date when the USB already has the latest release's version
 #       [-NoUpdates]                  the app isn't updated any more (eg. CodeTwo's QR tool, last released in
 #                                     2019): counts as up to date once it's been saved on the USB
+#         [-Hash "<sha256>,..."]      ... and a disc image or large installer saved by hand must have one of
+#                                     these SHA-256s, or it's reported as failed (see Test-SavedCopy)
+#         [-VersionFromImage]         ... and its version is read from the saved disc (see Test-SavedCopy)
 # Optional 32-bit and ARM64 downloads (the same options with 86 or Arm on the end):
 #   -Url86 / -Link86 / -Asset86 from the same source,
 #   or -UrlFormat86 to build it from the same version -Link captured,
@@ -119,6 +122,13 @@
 #                                     says version="V2.1": -VersionMatch 'version="V([\d.]+)"'), not an exe's version
 #   -VersionFromUrl                   read the version from the download link before the exe (for installers
 #                                     whose exe carries the installer's version, eg. Firefox)
+#   -VersionFromImage                 read the version from inside a downloaded disc image (.img / .iso), mounted
+#                                     read-only for a moment: an Office Click-to-Run image's build (the name of its
+#                                     Office\Data\<version> folder, eg. 16.0.17928.20148), else the file version
+#                                     of the setup.exe at its root (eg. an Office 2010 disc's 14.0.x)
+#   -KnownVersion <version>           the version of a download pinned with -Hash, when it's known in advance (eg.
+#                                     from the folder files.rg-adguard.net lists it in): used when the version can't
+#                                     be read from the download itself (eg. an image on a PC that can't mount one)
 #   -ProductVersion                   read a downloaded exe's product version instead of its file version (for
 #                                     setups whose file version is always the same, eg. DefenderUI's 1.00)
 #
@@ -139,7 +149,7 @@ param(
     [switch]$Flatten, [switch]$Clean, [string]$Keep, [string]$DataFolder,
     [string]$Referer, [switch]$Cookies, [string]$Password, [string]$UserAgent, [string]$ExtraAsset,
     [string]$Inner, [string]$Inner86, [string]$InnerArm,
-    [string]$VersionFrom, [string]$VersionMatch, [switch]$VersionFromUrl, [switch]$ProductVersion,
+    [string]$VersionFrom, [string]$VersionMatch, [switch]$VersionFromUrl, [switch]$VersionFromImage, [string]$KnownVersion, [switch]$ProductVersion,
     [string]$Site,
     [string]$MoveFrom,
     [switch]$CheckOnly,
@@ -1226,6 +1236,17 @@ function Get-Version([object[]]$jobs) {
         $m = [regex]::Match((Split-Path -Leaf $jobs[0].FinalUrl), '\d+(?:[._]\d+)+')
         if ($m.Success) { return ($m.Value -replace '_', '.') }
     }
+    # a disc image's own version, read from inside it (eg. Office's offline installers, whose links and names don't say)
+    if ($VersionFromImage -and -not ($Extract -or $Paf)) {
+        foreach ($job in $jobs) {
+            if ($job.Target -match '\.(img|iso)$' -and (Test-Path -LiteralPath $job.Target)) {
+                $v = Get-ImageVersion $job.Target
+                if ($v) { return $v }
+            }
+        }
+    }
+    # (a download pinned with -Hash is exactly the file that version was listed for)
+    if ($KnownVersion) { return $KnownVersion }
     foreach ($job in $jobs) {
         if (-not ($Extract -or $Paf) -and $job.Target -like '*.msi') {
             $v = Get-MsiVersion $job.Target
@@ -1251,6 +1272,43 @@ function Get-Version([object[]]$jobs) {
         if ($v -and $v.ToString() -ne '0.0.0.0') { return $v.ToString() }
     }
     return 'unknown'
+}
+
+# the version inside a disc image (.img / .iso), for -VersionFromImage: an Office Click-to-Run image's build, the name
+# of its Office\Data\<version> folder (eg. 16.0.17928.20148), else the file version of the setup.exe at its root. The
+# image is mounted read-only to read it (as Explorer's Mount does, which doesn't need admin), and unmounted again
+# unless it was mounted already (eg. open in Explorer). Nothing ('') when it can't be read, eg. on Windows 7, which
+# can't mount images
+function Get-ImageVersion([string]$path) {
+    $mounted = $false
+    try {
+        $image = Get-DiskImage -ImagePath $path -ErrorAction Stop
+        if (-not $image.Attached) {
+            $image = Mount-DiskImage -ImagePath $path -Access ReadOnly -PassThru -ErrorAction Stop
+            $mounted = $true
+        }
+        # (the drive letter can take a moment to appear)
+        $letter = $null
+        for ($i = 0; $i -lt 20 -and -not $letter; $i++) {
+            $letter = ($image | Get-Volume -ErrorAction SilentlyContinue).DriveLetter
+            if (-not $letter) { Start-Sleep -Milliseconds 500 }
+        }
+        if (-not $letter) { throw 'it was mounted, but has no drive letter' }
+        $root = "$($letter):\"
+        $data = Join-Path $root 'Office\Data'
+        if (Test-Path -LiteralPath $data) {
+            $builds = @(Get-ChildItem -LiteralPath $data -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+(\.\d+){3}$' })
+            if ($builds) { return ($builds | Sort-Object { [version]$_.Name } | Select-Object -Last 1).Name }
+        }
+        $setup = Join-Path $root 'setup.exe'
+        if (Test-Path -LiteralPath $setup) {
+            $v = (Get-Item -LiteralPath $setup).VersionInfo.FileVersionRaw
+            if ($v -and $v.ToString() -ne '0.0.0.0') { return $v.ToString() }
+        }
+    }
+    catch { Say "WARNING: couldn't read the version inside $(Split-Path -Leaf $path): $($_.Exception.Message)" }
+    finally { if ($mounted) { Dismount-DiskImage -ImagePath $path -ErrorAction SilentlyContinue | Out-Null } }
+    return ''
 }
 
 # the date the build was made, read from the exe's PE header (link time)
@@ -1561,6 +1619,59 @@ if ($MoveFrom -and -not $CheckOnly) {
 # (the version on the USB before this update, for the report)
 $script:oldVersionName = "$((Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File -ErrorAction SilentlyContinue | Select-Object -First 1).Name)"
 
+# For -Manual -NoUpdates apps saved by hand: checks the copy saved here and records it in a version file, which also
+# remembers each file checked (its path, size and date), so a multi-GB disc is only read again when it changes.
+#   -Hash "<sha256>,<sha256>,...": every disc image (.iso / .img) or large installer (an .exe of 20 MB or more, eg. a
+#     volume licence download) saved here must have one of these SHA-256s (eg. those files.rg-adguard.net lists for the
+#     app), or it's reported as failed: a damaged copy, or not the app. A disc copied as files can't be checked like this
+#   -VersionFromImage: the version inside the disc image (see Get-ImageVersion), or of a copied disc's setup.exe,
+#     names the version file (eg. v14.0.4763.1000_2010-04-01.version), dated by that file's own date
+# Returns the names of the files that don't match (none: all is well)
+function Test-SavedCopy([object[]]$saved) {
+    $known = @($Hash -split '[,;\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToUpper() })
+    $oldText = if ($script:oldVersionName) { [IO.File]::ReadAllText((Join-Path $AppDir $script:oldVersionName)) } else { '' }
+    $oldLines = @($oldText -split "`r?`n")
+    $checked = @(); $bad = @()
+    $version = ''; $dated = $null
+    foreach ($f in @($saved | Where-Object { $_.Extension -in @('.iso', '.img') -or ($_.Extension -eq '.exe' -and $_.Length -ge 20MB) })) {
+        # (named by its build folder, eg. x86\Office.iso: the app folder's path can be written two ways, eg. with a
+        # short name such as C:\Users\ADMINI~1, so it can't just be cut off the file's)
+        $key = '{0}\{1}*{2}*{3}' -f $f.Directory.Name, $f.Name, $f.Length, $f.LastWriteTimeUtc.Ticks
+        # checked=<path>*<size>*<date>*<sha256>*<version>, from the last run if the file hasn't changed since
+        $line = $oldLines | Where-Object { $_.StartsWith("checked=$key*") } | Select-Object -First 1
+        # (read again when it was recorded without a hash, before update.cmd listed any)
+        if ($line -and $known -and -not ($line.Substring(8) -split '\*')[3]) { $line = $null }
+        if (-not $line) {
+            $sha = ''
+            if ($known) { Say "Checking $($f.Name) ($([Math]::Round($f.Length / 1GB, 2)) GB)..."; $sha = Get-Sha256 $f.FullName }
+            $v = if ($VersionFromImage -and $f.Extension -in @('.iso', '.img')) { Get-ImageVersion $f.FullName } else { '' }
+            $line = "checked=$key*$sha*$v"
+        }
+        $checked += $line
+        $parts = $line.Substring(8) -split '\*'
+        if ($known -and $parts[3] -and $known -notcontains $parts[3]) { $bad += $f.Name }
+        elseif ($known -and $parts[3]) { Say "$($f.Name) matches a known copy (SHA-256 $($parts[3].Substring(0, 16))...)" }
+        if (-not $version -and $parts[4]) { $version = $parts[4]; $dated = $f.LastWriteTime }
+    }
+    # a disc copied as files: its setup.exe, at the top of its build folder (eg. Installer\x86\setup.exe)
+    if (-not $version -and $VersionFromImage) {
+        $setup = $saved | Where-Object { $_.Name -eq 'setup.exe' -and ($archFolders -contains $_.Directory.Name -or $_.DirectoryName -eq $AppDir) } | Select-Object -First 1
+        if ($setup) {
+            $v = $setup.VersionInfo.FileVersionRaw
+            if ($v -and $v.ToString() -ne '0.0.0.0') { $version = $v.ToString(); $dated = $setup.LastWriteTime }
+        }
+    }
+    if (-not $dated) { $dated = ($saved | Sort-Object LastWriteTime | Select-Object -Last 1).LastWriteTime }
+    $name = if ($version) { 'v{0}_{1}.version' -f $version, $dated.ToString('yyyy-MM-dd') } else { 'v{0}.version' -f $dated.ToString('yyyy-MM-dd') }
+    $text = (@('saved=by hand') + $checked + "built=$($dated.ToString('yyyy-MM-dd'))") -join "`r`n"
+    if ($name -ne $script:oldVersionName -or $text -ne $oldText) {
+        Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File | Remove-Item -Force
+        [IO.File]::WriteAllText((Join-Path $AppDir $name), $text)
+    }
+    if ($version) { Say "Version: $version" }
+    return $bad
+}
+
 if ($Manual) {
     # with -GitHub, the latest release says whether the copy on the USB is still current (eg. a build
     # made with Aseprite's build.cmd); this reads the /releases/latest redirect, not GitHub's limited API
@@ -1583,6 +1694,15 @@ if ($Manual) {
         $saved = @(Get-ChildItem -LiteralPath $AppDir -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Extension -notin @('.version', '.sfv', '.par2') -and $_.Name -ne 'update-in-progress.txt' })
         if ($saved) {
+            if ($Hash -or $VersionFromImage) {
+                $bad = @(Test-SavedCopy $saved)
+                if ($bad) {
+                    $message = "$($bad -join ', ') doesn't match any known copy of $Name (its SHA-256 isn't one of those listed in update.cmd): it may be damaged, or not this app. Replace it with a good copy."
+                    Say "FAILED: $message"
+                    Write-Report 'failed' @{ message = $message }
+                    exit 1
+                }
+            }
             Say "Already on this USB ($($saved[0].Name)), and there's nothing newer: this app isn't updated any more"
             Write-Report 'current'
             exit 0

@@ -14,7 +14,8 @@ set "resultRank=0"
 rem Installer (the Office Deployment Tool, Microsoft's setup.exe for volume editions, which have no offline image.
 rem install.cmd runs it as setup.exe /configure configuration.xml, with the configuration.xml in this folder: it
 rem installs Office LTSC Professional Plus 2024 (ProPlus2024Volume) in English (en-US), downloading it from Microsoft as
-rem it installs, so it needs the internet. It's activated with the organisation's volume key (MAK) or KMS.)
+rem it installs, so it needs the internet. It's activated with the organisation's volume key (MAK) or KMS. Office 2024's
+rem support ends in October 2029.)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office LTSC Professional Plus 2024" ^
     -Url "https://officecdn.microsoft.com/pr/wsus/setup.exe" ^
