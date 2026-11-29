@@ -20,6 +20,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -A
     -MajorGeeks "snappy_driver_installer_origin:ZIP"
 call :result
 
+rem Driverpacks and indexes: SDIO's own updater downloads them (by BitTorrent) next to its exe, its
+rem del_old_driverpacks.bat deletes the ones newer ones replace, old SDIO exes are deleted, and the checksums and
+rem parity data are written again (see update-drivers.ps1)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0update-drivers.ps1"
+call :result
+
 if /i not "%~1" == "/nopause" pause
 exit /b %result%
 
