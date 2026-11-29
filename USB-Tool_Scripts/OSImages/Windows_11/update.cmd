@@ -16,8 +16,13 @@ set "resultRank=0"
 rem Each edition: Microsoft's own English ISO, from the link its download page makes, got with Fido (Pete Batard's
 rem script, the one Rufus uses, pinned by its SHA-256); it's up to date when what's here is that build or newer.
 rem Microsoft's page often refuses automated requests ("Sentinel", usually after the first one from a connection), so
-rem then, when nothing's here yet, it's files.rg-adguard.net's newest copy (the English consumer editions ISO in its
-rem newest matching folder), checked against the SHA-256 on rg-adguard's page; with a copy here already, it's kept.
+rem then it's Microsoft's link from msdl's shared cache (starkSV/windows-iso-downloader's web service, which keeps the
+rem links Microsoft gave its users for a day); either way it's checked against the SHA-256 on Microsoft's download page.
+rem With no link from either and nothing here yet, it's files.rg-adguard.net's newest copy (the English consumer editions
+rem ISO in its newest matching folder), else the Internet Archive's copy of that same file (found by its SHA-1 and size),
+rem checked against the SHA-256 on rg-adguard's page; with a copy here already, it's kept.
+rem Each ISO is saved under the name rg-adguard gives the file with its SHA-256 (eg. Microsoft's
+rem Windows11_Client_x64_en-us_26300_9457.iso as en-us_windows_11_consumer_editions_..._x64_dvd_<id>.iso), when it lists it.
 rem rg-adguard's fallback is its newest H2 release (eg. 26H2), not an H1 one made for particular new PCs (eg. 26H1).
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0x64" -Into "." ^

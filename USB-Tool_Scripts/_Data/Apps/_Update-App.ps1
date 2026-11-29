@@ -1970,10 +1970,17 @@ function Test-SavedCopy([object[]]$saved) {
 # -Fido "<Windows>:<arch>" (eg. "11:x64"): Microsoft's own ISO, from the link its download page makes, got with Fido
 # (Pete Batard's script, github.com/pbatard/Fido, the one Rufus uses; pinned to a release by its SHA-256). Microsoft's
 # page has a check against automated use ("Sentinel") that often refuses after the first request from a connection,
-# so when it does:
+# so when it does, Microsoft's link from msdl's shared cache instead (the web service of starkSV/windows-iso-downloader,
+# which keeps the links Microsoft gave its users' requests for a day; see Get-MsdlLink). Either way the ISO comes from
+# Microsoft's own server and is checked against the SHA-256 Microsoft publishes for it on its download page. When
+# neither has a link (and nothing's here yet):
 # -RgAdguardNewest "<folder regex>|<file regex>": files.rg-adguard.net's newest copy instead (eg. its newest "Windows 11,
 # version 26H2 [...]" folder's English x64 consumer ISO), downloaded as -RgAdguard does and checked against the SHA-256
-# on its page (read then, as the newest changes every month).
+# on its page (read then, as the newest changes every month), else the Internet Archive's copy of that same file (found
+# by its SHA-1 and size in archive.org's own file lists; see Find-ArchiveOrgCopies), checked the same way.
+# Each ISO is saved under the name rg-adguard gives the file with its SHA-256 (eg. Microsoft's
+# Windows11_Client_x64_en-us_26300_9457.iso as en-us_windows_11_consumer_editions_..._x64_dvd_<id>.iso), when it lists it;
+# a copy saved under Microsoft's name before is looked up once and renamed (the version file then says named=).
 # Kept in the folder itself (-Into "."), with -SavedName naming this edition's files (wildcards allowed, eg.
 # "Windows11_Client_x64_*.iso"), and its own version file, by build (eg. 26300.9457). It's up to date when what's here
 # is that build or newer; Microsoft refusing with a copy already here just keeps it.
@@ -2004,27 +2011,122 @@ function Get-FidoLink {
     catch { $script:fidoWhy = $_.Exception.Message }
     return ''
 }
-# rg-adguard's newest copy for -RgAdguardNewest: its Operating Systems folders matching the folder regex, the newest by the
-# build in its name (eg. [26300.9974]), its English file matching the file regex, and that file's page's SHA-256
-function Get-RgAdguardNewest {
-    $folderPattern, $filePattern = $RgAdguardNewest -split '\|', 2
+# rg-adguard's Operating Systems folders matching -RgAdguardNewest's folder regex, newest first by the build in their
+# names (eg. [26300.9974])
+function Get-RgAdguardFolders {
+    $folderPattern = ($RgAdguardNewest -split '\|', 2)[0]
     $category = Get-Text 'https://files.rg-adguard.net/category'
     $family = [regex]::Match($category, 'href="(https://files\.rg-adguard\.net/version/[0-9a-f-]{36})"[^>]*>\s*Operating Systems\s*<').Groups[1].Value
     if (-not $family) { throw "rg-adguard's list has no Operating Systems" }
     $folders = @([regex]::Matches((Get-Text $family), 'href="https://files\.rg-adguard\.net/language/([0-9a-f-]{36})"[^>]*>\s*([^<]+?)\s*<') |
         Where-Object { $_.Groups[2].Value -match $folderPattern -and $_.Groups[2].Value -match '\[(\d+\.\d+)\]' } |
-        ForEach-Object { [pscustomobject]@{ Id = $_.Groups[1].Value; Name = $_.Groups[2].Value; Build = [version]([regex]::Match($_.Groups[2].Value, '\[(\d+\.\d+)\]').Groups[1].Value) } })
-    $folder = $folders | Sort-Object Build | Select-Object -Last 1
-    if (-not $folder) { throw "rg-adguard has no folder matching '$folderPattern'" }
+        ForEach-Object { [pscustomobject]@{ Id = $_.Groups[1].Value; Name = $_.Groups[2].Value; Build = [version]([regex]::Match($_.Groups[2].Value, '\[(\d+\.\d+)\]').Groups[1].Value) } } |
+        Sort-Object Build -Descending)
+    if (-not $folders) { throw "rg-adguard has no folder matching '$folderPattern'" }
+    return $folders
+}
+# an rg-adguard folder's English files, as Id / Name
+function Get-RgAdguardEnglishFiles($folder) {
     $english = [regex]::Match((Get-Text "https://files.rg-adguard.net/language/$($folder.Id)"), 'href="https://files\.rg-adguard\.net/files/([0-9a-f-]{36})"[^>]*>\s*English\s*<').Groups[1].Value
     if (-not $english) { throw "rg-adguard's $($folder.Name) has no English files" }
-    $file = [regex]::Matches((Get-Text "https://files.rg-adguard.net/files/$english"), 'href="https://files\.rg-adguard\.net/file/([0-9a-f-]{36})"[^>]*>\s*([^<]+?)\s*<') |
-        Where-Object { $_.Groups[2].Value -match $filePattern } | Select-Object -First 1
+    @([regex]::Matches((Get-Text "https://files.rg-adguard.net/files/$english"), 'href="https://files\.rg-adguard\.net/file/([0-9a-f-]{36})"[^>]*>\s*([^<]+?)\s*<') |
+        ForEach-Object { [pscustomobject]@{ Id = $_.Groups[1].Value; Name = $_.Groups[2].Value } })
+}
+# what an rg-adguard file's page says of it: its SHA-1, SHA-256 and size in bytes
+function Get-RgAdguardFileInfo([string]$id) {
+    $page = Get-Text "https://files.rg-adguard.net/file/$id"
+    [pscustomobject]@{
+        Sha1 = [regex]::Match($page, '<b>SHA-1</b>:</td><td class="desc">([0-9a-fA-F]{40})<').Groups[1].Value.ToLower()
+        Sha256 = [regex]::Match($page, '<b>SHA-256</b>:</td><td class="desc">([0-9a-fA-F]{64})<').Groups[1].Value.ToUpper()
+        Size = [regex]::Match($page, '<b>Size</b>:</td><td class="desc">[^<]*\((\d+) bytes\)').Groups[1].Value
+    }
+}
+# rg-adguard's newest copy for -RgAdguardNewest: in its newest folder matching the folder regex, its English file
+# matching the file regex, with that file's page's SHA-256 (and SHA-1 and size, to find the Internet Archive's copies)
+function Get-RgAdguardNewest {
+    $filePattern = ($RgAdguardNewest -split '\|', 2)[1]
+    $folder = (Get-RgAdguardFolders)[0]
+    $file = Get-RgAdguardEnglishFiles $folder | Where-Object { $_.Name -match $filePattern } | Select-Object -First 1
     if (-not $file) { throw "rg-adguard's $($folder.Name) has no English file matching '$filePattern'" }
-    $page = Get-Text "https://files.rg-adguard.net/file/$($file.Groups[1].Value)"
-    $sha = [regex]::Match($page, '<b>SHA-256</b>:</td><td class="desc">([0-9a-fA-F]{64})<').Groups[1].Value.ToUpper()
-    if (-not $sha) { throw "rg-adguard's page for $($file.Groups[2].Value) has no SHA-256" }
-    [pscustomobject]@{ Id = $file.Groups[1].Value; Name = $file.Groups[2].Value; Sha256 = $sha; Build = $folder.Build; Folder = $folder.Name }
+    $info = Get-RgAdguardFileInfo $file.Id
+    if (-not $info.Sha256) { throw "rg-adguard's page for $($file.Name) has no SHA-256" }
+    [pscustomobject]@{ Id = $file.Id; Name = $file.Name; Sha256 = $info.Sha256; Sha1 = $info.Sha1; Size = $info.Size; Build = $folder.Build; Folder = $folder.Name }
+}
+# rg-adguard's name for a Windows ISO with this SHA-256 (eg. one Fido got, named Microsoft's way, eg.
+# Win11_25H2_English_x64.iso), or '' when it doesn't list it: the English ISOs in its two newest folders for
+# -RgAdguardNewest (Microsoft's ISO can be a build behind rg-adguard's newest), each page's SHA-256 compared
+function Get-RgAdguardNameFor([string]$sha256) {
+    if (-not $RgAdguardNewest -or -not $sha256) { return '' }
+    foreach ($folder in @(Get-RgAdguardFolders | Select-Object -First 2)) {
+        foreach ($file in @(Get-RgAdguardEnglishFiles $folder | Where-Object { $_.Name -match '\.iso$' })) {
+            if ((Get-RgAdguardFileInfo $file.Id).Sha256 -eq $sha256.ToUpper()) { return $file.Name }
+        }
+    }
+    return ''
+}
+# the Internet Archive's copies of a file rg-adguard lists (from Get-RgAdguardNewest): archive.org items found by
+# searching for its name (without .iso, its _dvd_<id> part, and its general part, eg.
+# windows_10_consumer_editions_version_22h2, which finds collections such as a whole version's ISOs), and in each one's
+# own list of its files, a file with the same SHA-1 and size as rg-adguard's (up to 60 items, stopping at 3 copies).
+# Returns their download links, so only an exact copy of Microsoft's ISO is got (and it's checked against rg-adguard's
+# SHA-256 once downloaded)
+function Find-ArchiveOrgCopies($newest) {
+    if (-not $newest.Sha1 -or -not $newest.Size) { return @() }
+    $base = $newest.Name -replace '\.iso$', ''
+    $queries = @("`"$base`"", $base)
+    if ($newest.Name -match '_dvd_([0-9a-f]{6,})\.iso$') { $queries += $Matches[1] }
+    if ($newest.Name -match '^[a-z]{2}-[a-z]{2}_(.+?_version_\w+?)_(updated_|x64|x86|arm64)') { $queries += $Matches[1] }
+    $items = @()
+    foreach ($q in $queries) {
+        try {
+            $found = Get-Text "https://archive.org/advancedsearch.php?q=$([Uri]::EscapeDataString($q))&fl%5B%5D=identifier&rows=50&output=json"
+            $items += [regex]::Matches($found, '"identifier"\s*:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
+        }
+        catch { Say "WARNING: the Internet Archive's search didn't answer: $($_.Exception.Message)" }
+    }
+    $links = @()
+    foreach ($item in @($items | Select-Object -Unique | Select-Object -First 60)) {
+        try { $list = (Get-Text "https://archive.org/metadata/$item/files") | ConvertFrom-Json } catch { continue }
+        foreach ($f in @($list.result)) {
+            if ($f.sha1 -eq $newest.Sha1 -and "$($f.size)" -eq "$($newest.Size)") {
+                $links += "https://archive.org/download/$item/" + ((@($f.name -split '/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/')
+            }
+        }
+        if (@($links | Select-Object -Unique).Count -ge 3) { break }
+    }
+    return @($links | Select-Object -Unique)
+}
+# Microsoft's download page for -Fido's Windows and architecture (eg. software-download/windows11): its product (the
+# edition in its list, eg. 3813) and the SHA-256 it publishes for the English ISO ("Verify your download": English 64-bit,
+# or 32-bit), to check what's downloaded from Microsoft by. $null when the page can't be read
+function Get-MicrosoftIsoInfo {
+    $win, $arch = $Fido -split ':'
+    $page = 'https://www.microsoft.com/en-us/software-download/' + $(if ($win -eq '10') { 'windows10ISO' } elseif ($arch -eq 'ARM64') { 'windows11arm64' } else { 'windows11' })
+    $label = if ($arch -eq 'x86') { 'English 32-bit' } else { 'English 64-bit' }
+    try { $html = Get-Text $page } catch { Say "WARNING: couldn't read Microsoft's download page: $($_.Exception.Message)"; return $null }
+    $sha = ''
+    foreach ($m in [regex]::Matches($html, '<td>([^<]+)</td>\s*<td>([0-9A-Fa-f]{64})</td>')) {
+        if (($m.Groups[1].Value -replace '\s+', ' ').Trim() -eq $label) { $sha = $m.Groups[2].Value.ToUpper(); break }
+    }
+    [pscustomobject]@{ Product = [regex]::Match($html, '<option value="(\d{4,})"').Groups[1].Value; Sha256 = $sha; Page = $page }
+}
+# -Fido's link from msdl's shared cache (the web service of github.com/starkSV/windows-iso-downloader, at
+# api.msdl.tech-latest.com): the answer Microsoft's download service gives for the product's English ISO, kept from
+# someone's request in the last day, so it can still be had when Microsoft refuses this PC's requests ("Sentinel"). Only
+# a link to Microsoft's own download server is used (the ISO comes from Microsoft, checked against its published SHA-256)
+function Get-MsdlLink($ms) {
+    $win, $arch = $Fido -split ':'
+    if (-not $ms -or -not $ms.Product) { throw "Microsoft's download page didn't say which product to ask for" }
+    $api = 'https://api.msdl.tech-latest.com'
+    $sku = [regex]::Match((Get-Text "$api/skuinfo?product_id=$($ms.Product)"), '"Id"\s*:\s*"(\d+)"\s*,\s*"Language"\s*:\s*"English"').Groups[1].Value
+    if (-not $sku) { throw "msdl's list for Microsoft's product $($ms.Product) has no English ISO" }
+    $answer = Get-Text "$api/proxy?product_id=$($ms.Product)&sku_id=$sku"
+    $archName = switch ($arch) { 'x86' { '(?i)x32|x86' } 'ARM64' { '(?i)arm64|a64' } default { '(?i)x64' } }
+    $link = [regex]::Matches($answer, '"Uri"\s*:\s*"(https://[^"]+)"') | ForEach-Object { $_.Groups[1].Value -replace '\\u0026', '&' -replace '\\/', '/' } |
+        Where-Object { ([Uri]$_).Host -eq 'software.download.prss.microsoft.com' -and [Uri]::UnescapeDataString(($_ -split '\?')[0].Split('/')[-1]) -match $archName } |
+        Select-Object -First 1
+    if (-not $link) { throw "msdl's cache has no $arch link for it ($(([regex]::Match($answer, '"error"\s*:\s*"([^"]+)"').Groups[1].Value)))" }
+    return $link
 }
 # writes this edition's version file: its build, dated today (when it was got)
 function Save-IsoVersion([string]$build, [string]$note) {
@@ -2065,7 +2167,29 @@ if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly) {
 if ($Fido -or $RgAdguardNewest) {
     $saved = Get-SavedFiles
     $have = (Get-VersionFromName $script:oldVersionName).Version
+    # each ISO saved is named as files.rg-adguard.net names the file with its SHA-256 (eg. Microsoft's
+    # Windows11_Client_x64_en-us_26300_9457.iso as en-us_windows_11_consumer_editions_..._x64_dvd_....iso), when it lists it
+    $rgNamed = {
+        param([string]$path, [string]$name)
+        try {
+            $rgName = Get-RgAdguardNameFor (Get-Sha256 $path)
+            if ($rgName -and $rgName -ne $name) { Say "rg-adguard lists it, as ${rgName}: saved under that name"; return $rgName }
+            if (-not $rgName) { Say "(rg-adguard doesn't list this file, so it keeps its own name)" }
+        }
+        catch { Say "WARNING: couldn't look its name up on rg-adguard: $($_.Exception.Message)" }
+        return $name
+    }
+    # 1. Microsoft's link, from Fido (this PC asking Microsoft), else 2. from msdl's shared cache (when Microsoft refuses this
+    # PC: also with a copy here, so it can still be seen to be up to date, or updated)
     $link = if ($Fido) { Get-FidoLink } else { '' }
+    $from = 'Microsoft'
+    $ms = $null
+    if ($Fido -and -not $link) {
+        Say "WARNING: Microsoft refused to give a download link: $($script:fidoWhy)"
+        $ms = Get-MicrosoftIsoInfo
+        try { $link = Get-MsdlLink $ms; $from = "Microsoft (its link from msdl's cache)"; Say "msdl's cache has Microsoft's link for it" }
+        catch { $script:msdlWhy = $_.Exception.Message; Say "WARNING: no link from msdl's cache either: $($script:msdlWhy)" }
+    }
     if ($link) {
         $name = [Uri]::UnescapeDataString(($link -split '\?')[0].Split('/')[-1])
         # (Windows 11's names have the build, eg. Windows11_Client_x64_en-us_26300_9457.iso; Windows 10's don't)
@@ -2074,40 +2198,76 @@ if ($Fido -or $RgAdguardNewest) {
         $current = $saved -and (@($saved | Where-Object { $_.Name -eq $name }) -or -not $build -or ($have -match '^\d+(\.\d+)+$' -and [version]$have -ge [version]$build))
         if ($current) {
             Say "Already up to date ($(@($saved)[0].Name)$(if ($have) { ", build $have" }))"
+            # (a copy saved under Microsoft's name before rg-adguard's names were used: looked up once, and renamed if it lists it)
+            $copy = @($saved | Where-Object { $_.Extension -eq '.iso' })[0]
+            $versionPath = if ($script:oldVersionName) { Join-Path $AppDir $script:oldVersionName } else { '' }
+            if (-not $CheckOnly -and $copy -and $copy.Name -notmatch '_dvd_[0-9a-f]+\.iso$' -and $versionPath -and (Test-Path -LiteralPath $versionPath) -and -not (Select-String -LiteralPath $versionPath -SimpleMatch 'named=' -Quiet)) {
+                Say "Looking up rg-adguard's name for $($copy.Name)..."
+                $newName = & $rgNamed $copy.FullName $copy.Name
+                if ($newName -ne $copy.Name) { Rename-Item -LiteralPath $copy.FullName -NewName $newName }
+                Add-Content -LiteralPath $versionPath -Value "named=$newName"
+            }
             Write-Report 'current'
             exit 0
         }
-        if ($CheckOnly) { Say "CHECK: would download $name from Microsoft"; exit 0 }
+        if (-not $ms) { $ms = Get-MicrosoftIsoInfo }
+        if ($CheckOnly) { Say "CHECK: would download $name from $from$(if ($ms -and $ms.Sha256) { ", and check it against the SHA-256 Microsoft publishes for it, $($ms.Sha256)" })"; exit 0 }
         $staging = New-StagingPath 'windows-iso'
         New-Item -ItemType Directory -Path $staging | Out-Null
         try {
-            Say "Downloading $name from Microsoft..."
+            Say "Downloading $name from $from..."
             $temp = Join-Path $staging $name
             [void](Get-Download $link $temp)
             if ((Get-FileKind $temp) -eq 'html' -or (Get-Item -LiteralPath $temp).Length -lt 100MB) { throw "Microsoft's download isn't an ISO (the link may have expired)" }
             $script:downloadedBytes += (Get-Item -LiteralPath $temp).Length
+            # (checked against the SHA-256 Microsoft publishes on its download page, when it could be read)
+            if ($ms -and $ms.Sha256) {
+                $sha = Get-Sha256 $temp
+                if ($sha -ne $ms.Sha256) { throw "$name isn't the file Microsoft publishes (its SHA-256 is $sha, not $($ms.Sha256), as on $($ms.Page))" }
+                Say "SHA256 checked against Microsoft's download page: it's the file it publishes"
+            }
+            else { Say "WARNING: Microsoft's download page didn't give its SHA-256, so it couldn't be checked" }
+            $saveName = & $rgNamed $temp $name
             foreach ($old in $saved) { Remove-Item -LiteralPath $old.FullName -Force }
             # (the edition's folder, eg. x64, is made when its first ISO is saved)
             New-Item -ItemType Directory -Path $AppDir -Force | Out-Null
-            Move-Item -LiteralPath $temp -Destination (Join-Path $AppDir $name) -Force
+            Move-Item -LiteralPath $temp -Destination (Join-Path $AppDir $saveName) -Force
+        }
+        catch {
+            # (eg. its link had expired, or it wasn't the file Microsoft publishes: the copy here is kept, else the next source's tried)
+            $script:microsoftWhy = $_.Exception.Message
+            Say "WARNING: Microsoft's ISO couldn't be got: $($script:microsoftWhy)"
         }
         finally { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
-        Save-IsoVersion $build "Microsoft, $name"
-        Say "Saved $name$(if ($build) { ", build $build" })"
-        Write-Report 'updated'
-        exit 0
+        if (-not $script:microsoftWhy) {
+            Save-IsoVersion $build "$from, $name$(if ($saveName -ne $name) { " (rg-adguard's name: $saveName)" })"
+            Add-Content -LiteralPath (Join-Path $AppDir (Get-ChildItem -LiteralPath $AppDir -Filter $script:versionFilter -File | Select-Object -First 1).Name) -Value "named=$saveName"
+            Say "Saved $saveName$(if ($build) { ", build $build" })"
+            Write-Report 'updated'
+            exit 0
+        }
     }
-    if ($Fido) { Say "WARNING: Microsoft refused to give a download link: $($script:fidoWhy)" }
     if ($saved) {
         Say "Keeping the copy already here ($(@($saved)[0].Name)$(if ($have) { ", build $have" }))$(if ($Fido) { '; Microsoft''s may be newer: try again later, or with Update-Tool.cmd /force tomorrow' })"
         Write-Report 'current'
         exit 0
     }
-    if (-not $RgAdguardNewest) { Say "So it can't be downloaded now: try again later."; Write-Report 'failed' @{ message = "Microsoft refused to give a download link: $($script:fidoWhy)" }; exit 1 }
+    $why = @(@($(if ($script:microsoftWhy) { "Microsoft's ISO couldn't be got ($($script:microsoftWhy))" } else { "Microsoft refused to give a download link$(if ($script:fidoWhy) { " ($($script:fidoWhy))" })" }), $(if ($script:msdlWhy) { "msdl's cache had none ($($script:msdlWhy))" })) | Where-Object { $_ })
+    if (-not $RgAdguardNewest) { Say "So it can't be downloaded now: try again later."; Write-Report 'failed' @{ message = $why -join '; ' }; exit 1 }
+    # 3. files.rg-adguard.net's newest copy, else 4. the Internet Archive's copy of that same file (by its SHA-1 and size),
+    # both checked against the SHA-256 on rg-adguard's page and saved under rg-adguard's name
+    try { $newest = Get-RgAdguardNewest }
+    catch {
+        $message = ($why + "rg-adguard's newest copy couldn't be found: $($_.Exception.Message)") -join '; '
+        Say "FAILED: $message"; Write-Report 'failed' @{ message = $message }; exit 1
+    }
+    Say "rg-adguard's newest: $($newest.Name) ($($newest.Folder))"
+    if ($CheckOnly) {
+        $copies = @(Find-ArchiveOrgCopies $newest)
+        Say "CHECK: would download it from rg-adguard, else from the Internet Archive ($($copies.Count) exact copies there$(if ($copies) { ", eg. $($copies[0])" })), and check its SHA-256 $($newest.Sha256)"
+        exit 0
+    }
     try {
-        $newest = Get-RgAdguardNewest
-        Say "rg-adguard's newest: $($newest.Name) ($($newest.Folder))"
-        if ($CheckOnly) { Say "CHECK: would download it from rg-adguard and check its SHA-256 $($newest.Sha256)"; exit 0 }
         $RgAdguard = $newest.Id
         $Into = '.'
         $got = @(Save-FromRgAdguard)
@@ -2121,11 +2281,35 @@ if ($Fido -or $RgAdguardNewest) {
         exit 0
     }
     catch {
-        $message = "Microsoft refused to give a download link$(if ($script:fidoWhy) { " ($($script:fidoWhy))" }), and rg-adguard's copy couldn't be got: $($_.Exception.Message)"
-        Say "FAILED: $message"
-        Write-Report 'failed' @{ message = $message }
-        exit 1
+        $why += "rg-adguard's copy couldn't be got ($($_.Exception.Message))"
+        Say "WARNING: rg-adguard's copy couldn't be got: $($_.Exception.Message)"
     }
+    $copies = @(Find-ArchiveOrgCopies $newest)
+    if (-not $copies) { $why += "the Internet Archive has no copy with its SHA-1 and size" }
+    foreach ($url in $copies) {
+        $staging = New-StagingPath 'archive-org'
+        New-Item -ItemType Directory -Path $staging | Out-Null
+        try {
+            Say "Downloading $($newest.Name) from the Internet Archive ($url)..."
+            $temp = Join-Path $staging $newest.Name
+            [void](Get-Download $url $temp)
+            $sha = Get-Sha256 $temp
+            if ($sha -ne $newest.Sha256) { throw "the Internet Archive's copy isn't the file rg-adguard lists (its SHA-256 is $sha, not $($newest.Sha256))" }
+            Say "SHA256 checked against rg-adguard's page: it's the file it lists"
+            $script:downloadedBytes += (Get-Item -LiteralPath $temp).Length
+            New-Item -ItemType Directory -Path $AppDir -Force | Out-Null
+            Move-Item -LiteralPath $temp -Destination (Join-Path $AppDir $newest.Name) -Force
+            Save-IsoVersion "$($newest.Build)" "the Internet Archive ($url), rg-adguard's $($newest.Name)"
+            Write-Report 'updated'
+            exit 0
+        }
+        catch { $why += $_.Exception.Message; Say "WARNING: $($_.Exception.Message)" }
+        finally { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    $message = $why -join '; '
+    Say "FAILED: $message"
+    Write-Report 'failed' @{ message = $message }
+    exit 1
 }
 
 if ($Manual) {
