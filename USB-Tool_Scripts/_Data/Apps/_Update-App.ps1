@@ -2046,7 +2046,9 @@ if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly) {
                 exit 2
             }
         }
-        elseif (Get-ChildItem -LiteralPath $AppDir -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1) {
+        # (its own files: not update.cmd, nor its version / checksum / parity files, eg. an OS image's folder, which holds
+        # its update.cmd too, with its ISO deleted)
+        elseif (Get-SavedFiles) {
             Say "Already up to date (already checked today; Update-Tool.cmd /force checks it again)"
             Write-Report 'current'
             exit 0
