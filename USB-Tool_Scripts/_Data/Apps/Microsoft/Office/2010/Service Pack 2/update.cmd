@@ -13,8 +13,8 @@ set "resultRank=0"
 
 rem Installer (saved by hand, once: Microsoft no longer offers Office 2010 Service Pack 2 (KB2687455) as a download of
 rem its own. Office 2010's support ended in October 2020. Install it after Office 2010, and any service pack before it.
-rem install.cmd starts it, picking the 32-bit or 64-bit one to match the Office installed (32-bit Office is the usual
-rem one on 64-bit Windows))
+rem install.cmd starts it, picking the 32-bit or 64-bit one to match the Office installed (32-bit is the usual one on
+rem 64-bit Windows))
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office 2010 Service Pack 2" ^
     -Manual -NoUpdates -VersionFromImage ^
