@@ -17,20 +17,16 @@ rem on that)
 rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_2003_visio_std.iso (208441344 bytes): https://files.rg-adguard.net/file/8394f239-9e44-2739-80d5-7cf2477a3a67
-rem   SW_CD_Visio_Std_2003_W32_English_MLF_X09-67440.EXE (204824648 bytes): https://files.rg-adguard.net/file/316111c4-665c-d76d-f6a4-39b9f8659a00
 rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
-rem can be made from discs already on the USB, else the first: en_office_2003_visio_std.iso (served whole); or
-rem SW_CD_Visio_Std_2003_W32_English_MLF_X09-67440.EXE (a patch of 2003 Visio Professional's
-rem SW_CD_Visio_Pro_2003_W32_English_MLF_X09-67441.EXE: only the patch is downloaded when that's on the USB already,
-rem else that disc too, just to make it). Patches are applied with SmartVersion's smv.exe, and what's made is checked
-rem against the hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the
-rem app is left to be saved by hand.
+rem can be made from discs already on the USB, else the first: en_office_2003_visio_std.iso (served whole). What's made
+rem is checked against the hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't
+rem work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Visio Standard 2003" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/6743744c-9504-b7f8-a1b5-eaf6cec1a30a" ^
-    -Hash "2ba3ec25d4988c414fe18f66e95270b7c0d34f11cb567d91cbb431ff804583d9,dd8a8c0fbfebc2f229d2c31daa95d1b65f76faf9fddfec0a19580cba40166254" ^
-    -RgAdguard "8394f239-9e44-2739-80d5-7cf2477a3a67,316111c4-665c-d76d-f6a4-39b9f8659a00" ^
+    -Hash "2ba3ec25d4988c414fe18f66e95270b7c0d34f11cb567d91cbb431ff804583d9" ^
+    -RgAdguard "8394f239-9e44-2739-80d5-7cf2477a3a67" ^
     -Note "Microsoft no longer offers Visio Standard 2003. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/6743744c-9504-b7f8-a1b5-eaf6cec1a30a."
 call :result
 

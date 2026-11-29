@@ -17,20 +17,16 @@ rem that)
 rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_2003_std.iso (239054848 bytes): https://files.rg-adguard.net/file/b61adc21-e0c3-8c72-0767-2a387b956031
-rem   SW_CD_Office_2003_W32_English_-2_MLF_X10-41915.EXE (232391376 bytes): https://files.rg-adguard.net/file/c94c0053-8fe8-1a46-8375-75efb9e5f99e
 rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
-rem can be made from discs already on the USB, else the first: en_office_2003_std.iso (served whole); or
-rem SW_CD_Office_2003_W32_English_-2_MLF_X10-41915.EXE (a patch of 2003 Professional Enterprise's
-rem SW_CD_Office_Pro_2003_W32_English_-2_Ent_MLF_X10-41914.EXE: only the patch is downloaded when that's on the USB
-rem already, else that disc too, just to make it). Patches are applied with SmartVersion's smv.exe, and what's made is
+rem can be made from discs already on the USB, else the first: en_office_2003_std.iso (served whole). What's made is
 rem checked against the hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't
 rem work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Standard 2003" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/6743744c-9504-b7f8-a1b5-eaf6cec1a30a" ^
-    -Hash "b6b8ee84a67c1b4328582239644c8d6aa524723c0bf9ee97513067ecd8a6c2d0,ce9d92d8198906d55b47c7b95a60868a740b040e53aef0e9914a89561d0447b8" ^
-    -RgAdguard "b61adc21-e0c3-8c72-0767-2a387b956031,c94c0053-8fe8-1a46-8375-75efb9e5f99e" ^
+    -Hash "b6b8ee84a67c1b4328582239644c8d6aa524723c0bf9ee97513067ecd8a6c2d0" ^
+    -RgAdguard "b61adc21-e0c3-8c72-0767-2a387b956031" ^
     -Note "Microsoft no longer offers Office Standard 2003. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/6743744c-9504-b7f8-a1b5-eaf6cec1a30a."
 call :result
 

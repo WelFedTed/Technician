@@ -19,15 +19,14 @@ rem downloaded from files.rg-adguard.net's free download
 rem (en_windows_xp_professional_with_service_pack_3_x86_cd_x14-80428.iso), or failing that from the Internet Archive.
 rem Whatever's saved here for it must be one of these, by the SHA-256 rg-adguard lists:
 rem   en_windows_xp_professional_with_service_pack_3_x86_cd_x14-80428.iso (617756672 bytes): https://files.rg-adguard.net/file/a18066dd-500a-8e66-9025-49f5d33f9204
-rem   en_windows_xp_professional_with_service_pack_3_x86_cd_vl_x14-73974.iso (617754624 bytes): https://files.rg-adguard.net/file/8f661af3-cb1a-35f8-fde8-e9af0140f896
 rem   GRTMPOEM_EN.iso (617754624 bytes): https://files.rg-adguard.net/file/7543797f-ae04-2be6-9cf2-f8d47de534c4
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0Professional\x86" -Into "." ^
     -Name "Windows XP Professional SP3" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/8b553f8c-48dc-7cc3-5be0-2a85055bb902" ^
-    -Hash "62b6c91563bad6cd12a352aa018627c314cfc5162d8e9f8af0756a642e602a46,fd8c8d42c1581e8767217fe800bfc0d5649c0ad20d754c927d6c763e446d1927,0d6b02ed792372dd418a4c06398ed3c0ce0e3910b41c0b1c78960eb6d6198245" ^
+    -Hash "62b6c91563bad6cd12a352aa018627c314cfc5162d8e9f8af0756a642e602a46,0d6b02ed792372dd418a4c06398ed3c0ce0e3910b41c0b1c78960eb6d6198245" ^
     -RgAdguard "a18066dd-500a-8e66-9025-49f5d33f9204" ^
-    -ArchiveOrg "https://archive.org/download/windows_xp_202508/Windows%20XP%20With%20Service%20Pack%203/en_windows_xp_professional_with_service_pack_3_x86_cd_x14-80428.iso,https://archive.org/download/XPPRO_SP3_ENU/WinXP_SP3/en_windows_xp_professional_with_service_pack_3_x86_cd_vl_x14-73974.iso,https://archive.org/download/XPPRO_SP3_ENU/WinXP_SP3/en_windows_xp_professional_with_service_pack_3_x86_cd_oem_x14-72249.iso#GRTMPOEM_EN.iso" ^
+    -ArchiveOrg "https://archive.org/download/windows_xp_202508/Windows%20XP%20With%20Service%20Pack%203/en_windows_xp_professional_with_service_pack_3_x86_cd_x14-80428.iso,https://archive.org/download/XPPRO_SP3_ENU/WinXP_SP3/en_windows_xp_professional_with_service_pack_3_x86_cd_oem_x14-72249.iso#GRTMPOEM_EN.iso" ^
     -Note "Microsoft no longer offers Windows XP Professional SP3. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 
@@ -46,20 +45,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Upda
     -RgAdguard "a4f4b2d1-cf91-5eb4-a389-0688906136b2" ^
     -ArchiveOrg "https://archive.org/download/XPPRO_SP3_ENU/WinXP_SP3/en_windows_xp_home_with_service_pack_3_x86_cd_x14-92413.iso,https://archive.org/download/XPPRO_SP3_ENU/WinXP_SP3/en_windows_xp_home_with_service_pack_3_x86_cd_oem_x14-73422.iso#GRTMHOEM_EN.iso" ^
     -Note "Microsoft no longer offers Windows XP Home SP3. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
-call :result
-
-rem Windows XP Professional x64 SP2: saved by hand, once (Microsoft no longer offers it), or when it isn't here yet,
-rem downloaded from files.rg-adguard.net's free download (en_win_xp_pro_x64_with_sp2_vl_x13-41611.iso), or failing that
-rem from the Internet Archive. Whatever's saved here for it must be one of these, by the SHA-256 rg-adguard lists:
-rem   en_win_xp_pro_x64_with_sp2_vl_x13-41611.iso (628168704 bytes): https://files.rg-adguard.net/file/c43bfd9f-6e24-c14f-d7bc-e1ce88704d60
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0Professional\x64" -Into "." ^
-    -Name "Windows XP Professional x64 SP2" ^
-    -Manual -NoUpdates -VersionFromImage ^
-    -Page "https://files.rg-adguard.net/files/769a8696-9b2c-1853-1b8e-3a01f9ab4b7c" ^
-    -Hash "ace108a116ed33ddbfd6b7e2c5f21bcef9b3ba777ca9a8052730138341a3d67d" ^
-    -RgAdguard "c43bfd9f-6e24-c14f-d7bc-e1ce88704d60" ^
-    -ArchiveOrg "https://archive.org/download/en_win_xp_pro_x64_with_sp2_vl_x13-41611_202105/en_win_xp_pro_x64_with_sp2_vl_X13-41611.iso" ^
-    -Note "Microsoft no longer offers Windows XP Professional x64 SP2. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 
 rem Windows XP Media Center Edition 2005: saved by hand, once (Microsoft no longer offers it), or when it isn't here

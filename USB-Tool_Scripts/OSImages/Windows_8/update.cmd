@@ -19,14 +19,13 @@ rem files.rg-adguard.net's free download (en_windows_8_x64_dvd_915440.iso), or f
 rem Windows 8 and 8 Pro: the product key picks it (the Pro volume licence disc is accepted too). Whatever's saved here
 rem for it must be one of these, by the SHA-256 rg-adguard lists:
 rem   en_windows_8_x64_dvd_915440.iso (3581853696 bytes): https://files.rg-adguard.net/file/f9e66842-a952-a6ea-7dfb-51c3d9d470cd
-rem   en_windows_8_pro_vl_x64_dvd_917699.iso (3488145408 bytes): https://files.rg-adguard.net/file/b73c80fc-335c-9a8f-fbff-97f52b0dde28
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0x64" -Into "." ^
     -Name "Windows 8 64-bit" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/e20b9aa5-d819-1cc7-c2d5-1414ecc53d72" ^
-    -Hash "f475d6dfd7f234f6bccee4a0e5feee3ad9b166edfa53190564b31ac00aaeafa9,eb77c21151553aedc2ce8364f6644925fe39acbc5dc8407301dcdccfea80d1c8" ^
+    -Hash "f475d6dfd7f234f6bccee4a0e5feee3ad9b166edfa53190564b31ac00aaeafa9" ^
     -RgAdguard "f9e66842-a952-a6ea-7dfb-51c3d9d470cd" ^
-    -ArchiveOrg "https://archive.org/download/en_windows_8_x64_dvd_915440_202405/en_windows_8_x64_dvd_915440.iso,https://archive.org/download/en_windows_8_pro_vl_x64_dvd_917699/en_windows_8_pro_vl_x64_dvd_917699.iso" ^
+    -ArchiveOrg "https://archive.org/download/en_windows_8_x64_dvd_915440_202405/en_windows_8_x64_dvd_915440.iso" ^
     -Note "Microsoft no longer offers Windows 8 64-bit. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 
@@ -35,14 +34,13 @@ rem files.rg-adguard.net's free download (en_windows_8_x86_dvd_915417.iso), or f
 rem Windows 8 and 8 Pro: the product key picks it (the Pro volume licence disc is accepted too). Whatever's saved here
 rem for it must be one of these, by the SHA-256 rg-adguard lists:
 rem   en_windows_8_x86_dvd_915417.iso (2632460288 bytes): https://files.rg-adguard.net/file/d2b3cdb2-f1e2-ed82-1015-773e7332c27d
-rem   en_windows_8_pro_vl_x86_dvd_917830.iso (2548852736 bytes): https://files.rg-adguard.net/file/054803d1-6899-05cd-d660-a1c4983802aa
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0x86" -Into "." ^
     -Name "Windows 8 32-bit" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/e20b9aa5-d819-1cc7-c2d5-1414ecc53d72" ^
-    -Hash "a9479e22af86289c3977eb80cc91acd08a40a2f33caeb3453ac2317e6bb1e5dd,316e3e56ab1a50360ac9f7d2187ff2cac0e276cb52d0b24d8238679ba6f52475" ^
+    -Hash "a9479e22af86289c3977eb80cc91acd08a40a2f33caeb3453ac2317e6bb1e5dd" ^
     -RgAdguard "d2b3cdb2-f1e2-ed82-1015-773e7332c27d" ^
-    -ArchiveOrg "https://archive.org/download/gc-microsoft-windows-8-iso-collection-archive-42H/Windows%208/Windows%208%20Core/en_windows_8_x86_dvd_915417.iso,https://archive.org/download/207.180.222.194-download-server-backup/en_windows_8_pro_vl_x86_dvd_917830.iso" ^
+    -ArchiveOrg "https://archive.org/download/gc-microsoft-windows-8-iso-collection-archive-42H/Windows%208/Windows%208%20Core/en_windows_8_x86_dvd_915417.iso" ^
     -Note "Microsoft no longer offers Windows 8 32-bit. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 

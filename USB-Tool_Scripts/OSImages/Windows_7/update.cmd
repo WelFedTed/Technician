@@ -63,7 +63,6 @@ rem saved first, only the patch is downloaded. Whatever's saved here for it must
 rem rg-adguard lists:
 rem   7601.24214.180801-1700.win7sp1_ldr_escrow_CLIENT_PROFESSIONAL_x64FRE_en-us.iso (5898725376 bytes): https://files.rg-adguard.net/file/bfa486e2-9395-5653-c3c4-e12ef71f6840
 rem   en_windows_7_professional_with_sp1_x64_dvd_u_676939.iso (3320903680 bytes): https://files.rg-adguard.net/file/11ad6502-c2aa-261c-8c3f-c81477b21dd2
-rem   en_windows_7_professional_with_sp1_vl_build_x64_dvd_u_677791.iso (3183042560 bytes): https://files.rg-adguard.net/file/c51ac12f-a9fc-8ac5-c69f-0e979a4ab79c
 rem   7601.17514.101119-1850_x64fre_client_en-us_Retail_Professional-GRMCPRXFRER_EN_DVD.iso (3319478272 bytes): https://files.rg-adguard.net/file/ca9533d8-348f-b917-bc51-e371bd6bc9c3
 rem   7601.17514.101119-1850_x64fre_client_en-us_OEM_Professional-GRMCPRXFREO_EN_DVD.iso (3319478272 bytes): https://files.rg-adguard.net/file/2f90f580-c46e-cd72-06a0-012674465fe8
 rem   7601.17514.101119-1850_x64fre_client_en-us_OEM_Professional-GSP1RMCPRXFREO_EN_DVD.iso (3320903680 bytes): https://files.rg-adguard.net/file/733fa1e6-ce3e-2a68-6875-7bf8f43db494
@@ -71,9 +70,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Upda
     -Name "Windows 7 Professional SP1 x64" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/6d8e70d3-9ee8-5182-f51d-278b04a8a9ad" ^
-    -Hash "19bba30eb8231119ac23a11bba65b70446b6ea9e35cf64dc2c12d21d8fd445ea,3dae1a531b90fa72e59b4a86b20216188d398c8c070da4a5c5a44fe08b1b6e55,ca475cfd190f28c40984af5e608c83b2a1bd0aef691f9820d68a684aa01bdd2b,9655a83c9e139d61333defe46d52056a899a7342e7aa2ab73c39aa57b163cee6,3286963e1476082ba882a5058c205c264772bead9e99e15cd1cb255f04b72900,8341417c575adb92cd11a1f77666b6d6cbbcfc56855927407235983e838cfe83" ^
+    -Hash "19bba30eb8231119ac23a11bba65b70446b6ea9e35cf64dc2c12d21d8fd445ea,3dae1a531b90fa72e59b4a86b20216188d398c8c070da4a5c5a44fe08b1b6e55,9655a83c9e139d61333defe46d52056a899a7342e7aa2ab73c39aa57b163cee6,3286963e1476082ba882a5058c205c264772bead9e99e15cd1cb255f04b72900,8341417c575adb92cd11a1f77666b6d6cbbcfc56855927407235983e838cfe83" ^
     -RgAdguard "bfa486e2-9395-5653-c3c4-e12ef71f6840" ^
-    -ArchiveOrg "https://archive.org/download/7601.24214.180801-1700.win7sp1_ldr_escrow_CLIENT_PROFESSIONAL_x64FRE_en-us/7601.24214.180801-1700.win7sp1_ldr_escrow_CLIENT_PROFESSIONAL_x64FRE_en-us.iso,https://archive.org/download/en_windows_7_professional_with_sp1_x64_dvd_u_676939_202107/en_windows_7_professional_with_sp1_x64_dvd_u_676939.iso,https://archive.org/download/en_windows_7_professional_with_sp1_vl_build_x64_dvd_u_677791_202606/en_windows_7_professional_with_sp1_vl_build_x64_dvd_u_677791.iso" ^
+    -ArchiveOrg "https://archive.org/download/7601.24214.180801-1700.win7sp1_ldr_escrow_CLIENT_PROFESSIONAL_x64FRE_en-us/7601.24214.180801-1700.win7sp1_ldr_escrow_CLIENT_PROFESSIONAL_x64FRE_en-us.iso,https://archive.org/download/en_windows_7_professional_with_sp1_x64_dvd_u_676939_202107/en_windows_7_professional_with_sp1_x64_dvd_u_676939.iso" ^
     -Note "Microsoft no longer offers Windows 7 Professional SP1 x64. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 
@@ -85,7 +84,6 @@ rem saved first, only the patch is downloaded. Whatever's saved here for it must
 rem rg-adguard lists:
 rem   7601.24214.180801-1700.win7sp1_ldr_escrow_CLIENT_PROFESSIONAL_x86FRE_en-us.iso (4048859136 bytes): https://files.rg-adguard.net/file/a7e2c734-dbf2-a8d0-8920-8502b5eba5e9
 rem   en_windows_7_professional_with_sp1_x86_dvd_u_677056.iso (2564476928 bytes): https://files.rg-adguard.net/file/02b81e82-203f-4773-c6f4-73b073fbc3c2
-rem   en_windows_7_professional_with_sp1_vl_build_x86_dvd_u_677896.iso (2434566144 bytes): https://files.rg-adguard.net/file/d7845ae8-a68a-a136-3f6e-6d4fd48cc828
 rem   7601.17514.101119-1850_x86fre_client_en-us_Retail_Professional-GRMCPRFRER_EN_DVD.iso (2563039232 bytes): https://files.rg-adguard.net/file/a02a6261-c3ce-f35a-345f-ed1305ff5050
 rem   7601.17514.101119-1850_x86fre_client_en-us_OEM_Professional-GRMCPRFREO_EN_DVD.iso (2563039232 bytes): https://files.rg-adguard.net/file/b277194d-4991-ef62-d408-dca5b7a13f82
 rem   7601.17514.101119-1850_x86fre_client_en-us_OEM_Professional-GSP1RMCPRFREO_EN_DVD.iso (2564476928 bytes): https://files.rg-adguard.net/file/80c18893-8d57-87fa-ab74-c050c255d522
@@ -93,9 +91,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Upda
     -Name "Windows 7 Professional SP1 x86" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/6d8e70d3-9ee8-5182-f51d-278b04a8a9ad" ^
-    -Hash "d9f8a28171c3097b6d2b08b216324e803b0a7dd730bb42a53d2986a6328d1b5b,fd4cdf56e0087ac4a76d6858046f3ee50977d47917ca96366322e271ddd4838e,681b2da019d28284594357f716617ce3d977ff6fc1fa5d426a42b4c83960515c,812393f52042f996bc15cc605e052d68665a8195840769dc88602c557f722f50,515f72d63c0db2c1f81ba1ea6a3cf910f44a3cfc1dedf8d72639a3ce36431f28,f814b85295351e4ab902dc1777c5539f6d855c8997bea833277290bca0a5385b" ^
+    -Hash "d9f8a28171c3097b6d2b08b216324e803b0a7dd730bb42a53d2986a6328d1b5b,fd4cdf56e0087ac4a76d6858046f3ee50977d47917ca96366322e271ddd4838e,812393f52042f996bc15cc605e052d68665a8195840769dc88602c557f722f50,515f72d63c0db2c1f81ba1ea6a3cf910f44a3cfc1dedf8d72639a3ce36431f28,f814b85295351e4ab902dc1777c5539f6d855c8997bea833277290bca0a5385b" ^
     -RgAdguard "a7e2c734-dbf2-a8d0-8920-8502b5eba5e9" ^
-    -ArchiveOrg "https://archive.org/download/7601.24214.180801-1700.win7sp1_ldr_escrow_CLIENT_PROFESSIONAL_x86FRE_en-us/7601.24214.180801-1700.win7sp1_ldr_escrow_CLIENT_PROFESSIONAL_x86FRE_en-us.iso,https://archive.org/download/en_windows_7_professional_with_sp1_x86_dvd_u_677056_202006/en_windows_7_professional_with_sp1_x86_dvd_u_677056.iso,https://archive.org/download/en_windows_7_professional_with_sp1_vl_build_x86_dvd_u_677896_202107/en_windows_7_professional_with_sp1_vl_build_x86_dvd_u_677896.iso" ^
+    -ArchiveOrg "https://archive.org/download/7601.24214.180801-1700.win7sp1_ldr_escrow_CLIENT_PROFESSIONAL_x86FRE_en-us/7601.24214.180801-1700.win7sp1_ldr_escrow_CLIENT_PROFESSIONAL_x86FRE_en-us.iso,https://archive.org/download/en_windows_7_professional_with_sp1_x86_dvd_u_677056_202006/en_windows_7_professional_with_sp1_x86_dvd_u_677056.iso" ^
     -Note "Microsoft no longer offers Windows 7 Professional SP1 x86. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 
@@ -129,38 +127,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Upda
     -RgAdguard "34899532-4418-07e0-9c62-86d45ae790a1" ^
     -ArchiveOrg "https://archive.org/download/en_windows_7_home_premium_with_sp1_x86_dvd_u_676701_202303/en_windows_7_home_premium_with_sp1_x86_dvd_u_676701.iso" ^
     -Note "Microsoft no longer offers Windows 7 Home Premium SP1 x86. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
-call :result
-
-rem Windows 7 Enterprise SP1 x64: saved by hand, once (Microsoft no longer offers it), or when it isn't here yet,
-rem downloaded from files.rg-adguard.net's free download (en_windows_7_enterprise_with_sp1_x64_dvd_u_677651.iso), or
-rem failing that from the Internet Archive. rg-adguard makes it from the SP1 (2011) Ultimate disc and two patches (via
-rem Professional's volume licence disc), so that disc is downloaded too, just to make it. Whatever's saved here for it
-rem must be one of these, by the SHA-256 rg-adguard lists:
-rem   en_windows_7_enterprise_with_sp1_x64_dvd_u_677651.iso (3182604288 bytes): https://files.rg-adguard.net/file/137a9ec1-2abc-b325-14b6-e293957c2d9e
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0Enterprise\x64" -Into "." ^
-    -Name "Windows 7 Enterprise SP1 x64" ^
-    -Manual -NoUpdates -VersionFromImage ^
-    -Page "https://files.rg-adguard.net/files/fe311293-7576-fc3b-68e9-bc080976d6ec" ^
-    -Hash "ee69f3e9b86ff973f632db8e01700c5724ef78420b175d25bae6ead90f6805a7" ^
-    -RgAdguard "137a9ec1-2abc-b325-14b6-e293957c2d9e" ^
-    -ArchiveOrg "https://archive.org/download/en_windows_7_enterprise_with_sp1_x64_dvd_u_677651_202506/en_windows_7_enterprise_with_sp1_x64_dvd_u_677651.iso" ^
-    -Note "Microsoft no longer offers Windows 7 Enterprise SP1 x64. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
-call :result
-
-rem Windows 7 Enterprise SP1 x86: saved by hand, once (Microsoft no longer offers it), or when it isn't here yet,
-rem downloaded from files.rg-adguard.net's free download (en_windows_7_enterprise_with_sp1_x86_dvd_u_677710.iso), or
-rem failing that from the Internet Archive. rg-adguard makes it from the SP1 (2011) Ultimate disc and two patches (via
-rem Professional's volume licence disc), so that disc is downloaded too, just to make it. Whatever's saved here for it
-rem must be one of these, by the SHA-256 rg-adguard lists:
-rem   en_windows_7_enterprise_with_sp1_x86_dvd_u_677710.iso (2434502656 bytes): https://files.rg-adguard.net/file/258a89cb-0437-b3d1-0fce-e3d60d2bea9c
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0Enterprise\x86" -Into "." ^
-    -Name "Windows 7 Enterprise SP1 x86" ^
-    -Manual -NoUpdates -VersionFromImage ^
-    -Page "https://files.rg-adguard.net/files/fe311293-7576-fc3b-68e9-bc080976d6ec" ^
-    -Hash "8bdd46ff8cb8b8de9c4aba02706629c8983c45e87da110e64e13be17c8434dad" ^
-    -RgAdguard "258a89cb-0437-b3d1-0fce-e3d60d2bea9c" ^
-    -ArchiveOrg "https://archive.org/download/en_windows_7_enterprise_with_sp1_x86_dvd_u_677710_202609/en_windows_7_enterprise_with_sp1_x86_dvd_u_677710.iso" ^
-    -Note "Microsoft no longer offers Windows 7 Enterprise SP1 x86. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 
 if /i not "%~1" == "/nopause" pause

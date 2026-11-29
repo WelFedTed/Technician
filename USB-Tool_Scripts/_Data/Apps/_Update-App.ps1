@@ -2150,6 +2150,11 @@ if ($Manual) {
         $saved = Get-SavedFiles
         # nothing saved yet: rg-adguard's free download, if update.cmd lists one
         $fetched = @()
+        # (-CheckOnly changes nothing: it only says where it would come from)
+        if (-not $saved -and $CheckOnly -and ($RgAdguard -or $ArchiveOrg)) {
+            Say "CHECK: it isn't on this USB yet, so it would be downloaded from $(@($(if ($RgAdguard) { "files.rg-adguard.net ($RgAdguard)" }), $(if ($ArchiveOrg) { 'the Internet Archive' }) | Where-Object { $_ }) -join ', else from ') and checked against -Hash"
+            exit 0
+        }
         if (-not $saved -and $RgAdguard) {
             Say "It isn't on this USB yet, so it's downloaded from files.rg-adguard.net."
             try { $fetched = @(Save-FromRgAdguard) }

@@ -17,7 +17,6 @@ rem install.cmd starts it)
 rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_2003_service_pack_3_x86.exe (123368360 bytes): https://files.rg-adguard.net/file/80e026bc-fdd0-3a1c-4479-0d7e79fd0785
-rem   SW_CD_NTRL_Office_Pro_2003SP3_W32_English_X13-87787.EXE (456578576 bytes): https://files.rg-adguard.net/file/adbc16e5-766d-1f9f-86f9-8c341d1c7548
 rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
 rem can be made from discs already on the USB, else the first: en_office_2003_service_pack_3_x86.exe (served whole).
 rem Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one
@@ -29,7 +28,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-Ap
     -Name "Microsoft Office 2003 Service Pack 3" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/e9caf14a-f719-1ad8-9eca-9d1602911c16" ^
-    -Hash "1b8fb3b474542bf6309491cf8d146e8a0f7b060ff238bc2d646fb6af62f766d4,cc92816f0f79845c1ace0ec2b1b05400868829b84cda255490a639459484b599" ^
+    -Hash "1b8fb3b474542bf6309491cf8d146e8a0f7b060ff238bc2d646fb6af62f766d4" ^
     -RgAdguard "80e026bc-fdd0-3a1c-4479-0d7e79fd0785" ^
     -ArchiveOrg "https://archive.org/download/en_office_2003_service_pack_3_x86.exe/en_office_2003_service_pack_3_x86.exe" ^
     -Note "Microsoft no longer offers Office 2003 Service Pack 3 (KB923618) as a download of its own. Put it in Installer\x86. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/e9caf14a-f719-1ad8-9eca-9d1602911c16."

@@ -264,8 +264,15 @@ rem ----------------------------------------------------------------------------
 	rem the Office "(Volume)" editions, removed from the repo (only the retail editions are kept): their folders on the
 	rem drive are deleted, with whatever was downloaded or saved in them
 	for %%Y in (2013 2016 2019 2021 2024) do for %%E in ("Professional Plus" "Standard" "Project Professional" "Project Standard" "Visio Professional" "Visio Standard") do call :removeApp "_Data\Apps\Microsoft\Office\%%Y\%%~E (Volume)"
-	rem (and the other volume licence-only editions: Standard, and the LTSC editions)
-	for %%E in ("2013\Standard" "2016\Standard" "2021\LTSC Professional Plus" "2021\LTSC Standard" "2024\LTSC Professional Plus" "2024\LTSC Standard") do call :removeApp "_Data\Apps\Microsoft\Office\%%~E"
+	rem (and the other volume licence-only editions: Small Business 2003, Standard 2013 and 2016, and the LTSC editions)
+	for %%E in ("2003\Small Business" "2013\Standard" "2016\Standard" "2021\LTSC Professional Plus" "2021\LTSC Standard" "2024\LTSC Professional Plus" "2024\LTSC Standard") do call :removeApp "_Data\Apps\Microsoft\Office\%%~E"
+	rem (and the OS images that only had volume licence copies: Windows 7 Enterprise, Windows XP Professional x64)
+	for %%E in ("Windows_7\Enterprise" "Windows_XP\Professional\x64") do call :removeApp "OSImages\%%~E"
+	rem (and, no longer kept: the Windows Server images, Windows before XP, Office before XP, and the Linux images other than
+	rem  Ubuntu, Linux Mint, NixOS and Omarchy)
+	for %%E in (Windows_Server-2003 Windows_Server-2008-R2 Windows_Server-2012-R2 Windows_Server-2016 Windows_Server-2019 Windows_Server-2022 Windows_Server-2025 Windows_98 Windows_ME Windows_2000) do call :removeApp "OSImages\%%E"
+	for %%E in (3.x 4.x 95 97 2000) do call :removeApp "_Data\Apps\Microsoft\Office\%%E"
+	for %%E in (Linux_Arch Linux_Bazzite Linux_Debian Linux_Fedora Linux_Kali-Linux Linux_Manjaro Linux_openSUSE Linux_Parrot-OS Linux_Pop-OS Linux_Rocky-Linux) do call :removeApp "OSImages\%%E"
 	call :moveFolder "_Data\Apps\Microsoft Safety Scanner (MSERT)" "_Data\Apps\Microsoft\Safety Scanner (MSERT)"
 	call :moveFolder "_Data\Apps\Microsoft Security Essentials" "_Data\Apps\Microsoft\Security Essentials"
 	call :moveFolder "_Data\Apps\Microsoft Visual C++ (VC++) Redistributables" "_Data\Apps\Microsoft\Visual C++ Redistributables (VC++)"
