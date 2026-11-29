@@ -71,12 +71,13 @@ rem ----------------------------------------------------------------------------
 	if not defined fzf goto noFzf
 
 	rem (fzf draws in the window itself; only the chosen name goes to the file. Esc leaves it empty)
-	rem (only the name before the | is shown and searched. The file has 3 lines: what was typed, the key that ended it,
+	rem (only the name before the | is shown and searched: as a template, {1} rather than 1, so the | isn't shown at the end
+	rem  of each name, as fzf keeps a field's delimiter on it otherwise (templates need fzf 0.59 or later). The file has 3 lines: what was typed, the key that ended it,
 	rem  ctrl-r or none for Enter, and the line chosen; numbered by findstr, as for /f skips empty lines)
 	:pick
 	set "picked="
 	set "key="
-	"%fzf%" --prompt="Run app > " --header="Type to search, Enter starts it, Ctrl+R makes the list again, Esc closes" --layout=reverse --info=inline --delimiter="[|]" --with-nth=1 --print-query --expect=ctrl-r --query="%query%" < "%list%" > "%pick%"
+	"%fzf%" --prompt="Run app > " --header="Type to search, Enter starts it, Ctrl+R makes the list again, Esc closes" --layout=reverse --info=inline --delimiter="[|]" --with-nth="{1}" --print-query --expect=ctrl-r --query="%query%" < "%list%" > "%pick%"
 	if exist "%pick%" for /f "tokens=1* delims=:" %%A in ('findstr /n "^" "%pick%"') do (
 		if "%%A" == "1" set "query=%%B"
 		if "%%A" == "2" set "key=%%B"
