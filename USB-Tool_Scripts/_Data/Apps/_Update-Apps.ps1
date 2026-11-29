@@ -17,7 +17,11 @@
 param(
     [Parameter(Mandatory = $true)][string]$AppsDir,
     [Parameter(Mandatory = $true)][string]$RunDir,
-    [int]$Parallel = 6
+    [int]$Parallel = 6,
+    # other folders whose subfolders are updated the same way, after the apps, separated by ; (eg. the USB tool's
+    # OSImages, whose OS installer images each have an update.cmd): named by their path from the folder's parent,
+    # eg. OSImages\Linux_Mint (one that doesn't exist is left out)
+    [string]$ExtraDirs = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,7 +47,11 @@ function Find-Apps([string]$folder, [string]$prefix = '', [int]$depth = 1) {
         if ($inside) { $inside } elseif ($depth -eq 1) { [pscustomobject]@{ Name = $name; Folder = $dir.FullName } }
     }
 }
-$apps = @(Find-Apps $AppsDir | ForEach-Object -Begin { $n = 0 } -Process {
+$found = @(Find-Apps $AppsDir)
+foreach ($extra in @($ExtraDirs -split ';' | ForEach-Object { $_.Trim().TrimEnd('\') } | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) })) {
+    $found += @(Find-Apps $extra "$(Split-Path -Leaf $extra)\")
+}
+$apps = @($found | ForEach-Object -Begin { $n = 0 } -Process {
     $n++
     $script = Join-Path $_.Folder 'update.cmd'
     $hasScript = Test-Path -LiteralPath $script

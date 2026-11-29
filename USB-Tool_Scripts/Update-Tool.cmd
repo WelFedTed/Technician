@@ -19,6 +19,8 @@ rem ----------------------------------------------------------------------------
 	rem      in its own folder (Installer, Portable, CLI); apps saved in the old layout (build folders straight
 	rem      in the app folder, or folders such as "7-Zip Portable") are moved into these on their next update
 	rem      (folders that were merged or renamed, eg. "7-Zip Portable", may show as skipped once afterwards)
+	rem      The OS installer images in OSImages (eg. OSImages\Linux_Mint) are updated the same way, after the apps:
+	rem      each folder's update.cmd keeps that OS's latest .iso in the folder itself, for booting from the USB
 	rem   3. Drive: replaces v<date>.version in the drive's root with today's date (eg. v2026-11-14.version),
 	rem      a record of when the drive was last updated (skipped if the scripts couldn't be updated)
 	rem   4. Report: makes an HTML report and opens it: the run's numbers, what each app did, and what needs
@@ -29,7 +31,9 @@ rem ----------------------------------------------------------------------------
 	rem      If the update is stopped early (Ctrl+C, or closing the window), the report is still made, saying
 	rem      where it stopped and which apps weren't tried: a batch file can't run anything once it's stopped,
 	rem      so a hidden watcher makes it once the run lets go of running.lock in the run's folder
-	rem Usage: Update-Tool.cmd [/scripts ^| /apps]   (no argument = update both)
+	rem Usage: Update-Tool.cmd [/scripts ^| /apps] [/force]   (no argument = update both)
+	rem   /force (or -force): apps that can't be checked without downloading them are downloaded again even if
+	rem   they were already checked today (normally a same-day run counts them as up to date)
 	rem Files on the drive that aren't in the repo (eg. the apps themselves) are never deleted
 	rem Scripts on the drive are overwritten with the repo version, so make local changes in the repo
 	rem .gitkeep files (which only make git keep otherwise-empty folders) are not copied to the drive
@@ -69,8 +73,17 @@ rem ----------------------------------------------------------------------------
 
 	set "doScripts=1"
 	set "doApps=1"
-	if /i "%~1" == "/scripts" set "doApps=0"
-	if /i "%~1" == "/apps" set "doScripts=0"
+	set "force=0"
+	rem (in any order, eg. "/apps /force")
+	for %%A in (%*) do (
+		if /i "%%~A" == "/scripts" set "doApps=0"
+		if /i "%%~A" == "/apps" set "doScripts=0"
+		if /i "%%~A" == "/force" set "force=1"
+		if /i "%%~A" == "-force" set "force=1"
+	)
+	rem (each app's update.cmd, and so _Update-App.ps1, gets it from here: 1 = ignore "already checked today")
+	set "USB_TOOL_FORCE=%force%"
+	if "%force%" == "1" echo /force: apps already checked today are checked again
 
 	set "scriptsResult=skipped"
 	set "selfUpdate=0"
@@ -140,7 +153,6 @@ rem ----------------------------------------------------------------------------
 	if "%doApps%" == "1" call :updateApps
 
 	rem TODO: update PortableApps (the PortableApps folder in the drive root, using portableapps.com releases)
-	rem TODO: update Linux + Windows ISOs
 	rem TODO: upgrade Ventoy on this drive itself (the Ventoy app files are already updated in _Data\Apps\Ventoy)
 
 	>>"%runState%" echo step=finish
@@ -265,7 +277,7 @@ rem ----------------------------------------------------------------------------
 		exit /b 0
 	)
 	rem (it writes plan.txt, apps.txt and state.txt in the run's folder; each app's output is in its logs folder)
-	powershell -NoProfile -ExecutionPolicy Bypass -File "%root%_Data\Apps\_Update-Apps.ps1" -AppsDir "%root%_Data\Apps" -RunDir "%runDir%" -Parallel %parallel%
+	powershell -NoProfile -ExecutionPolicy Bypass -File "%root%_Data\Apps\_Update-Apps.ps1" -AppsDir "%root%_Data\Apps" -ExtraDirs "%root%OSImages" -RunDir "%runDir%" -Parallel %parallel%
 	title USB Tool Updater
 
 	rem the summary's numbers, from each app's line in apps.txt: <update.cmd's exit code, skip or stop>*<name>
