@@ -20,11 +20,16 @@ rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_professional_plus_2016_x86_x64_dvd_6962141.iso (2421989376 bytes): https://files.rg-adguard.net/file/22db917e-9de2-8af6-90fa-c20400efe84e
 rem   SW_DVD5_Office_Professional_Plus_2016_64Bit_English_MLF_X20-42432.ISO (997179392 bytes): https://files.rg-adguard.net/file/7b4d5c04-503c-d26b-874a-642065b08073
 rem   SW_DVD5_Office_Professional_Plus_2016_W32_English_MLF_X20-41353.ISO (860350464 bytes): https://files.rg-adguard.net/file/0cedc427-b9b2-f26f-c7b2-364980cf77a8
+rem -RgAdguard: when nothing's been saved here, SW_DVD5_Office_Professional_Plus_2016_W32_English_MLF_X20-41353.ISO is
+rem downloaded from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked
+rem against the hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the
+rem app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional Plus 2016 (Volume)" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/717f3a41-0751-e812-1705-1fda71b770d7" ^
     -Hash "c152aa8d31e2186e8baf221000c192296b02b9db869b10e4749388ec01e86200,5241d12cb4983d88c5569914aeb7426640eecfb1e3f717bec3915ccf6c39978b,7a595447b5bd37b03a3041247b771bae23214ec6add84079d7c48ab67ec8bc71" ^
+    -RgAdguard "0cedc427-b9b2-f26f-c7b2-364980cf77a8" ^
     -Note "Microsoft only offers Office Professional Plus 2016 (Volume) to volume licence customers, not as a public download. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/717f3a41-0751-e812-1705-1fda71b770d7."
 call :result
 

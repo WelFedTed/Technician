@@ -17,11 +17,16 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_xp_pro.iso (401426432 bytes): https://files.rg-adguard.net/file/52d12a62-1c7a-29ac-d979-95dd5f0fcb9e
 rem   en_office_xp_professional_cd_x10-29102.iso (331366400 bytes): https://files.rg-adguard.net/file/a3503421-b026-f824-403a-9718bbc84099
+rem -RgAdguard: when nothing's been saved here, en_office_xp_professional_cd_x10-29102.iso is downloaded from
+rem rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the hashes
+rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
+rem saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional XP" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/747b35b0-0c7c-7154-6c66-f187740aa18c" ^
     -Hash "39a245315c05c0de8647bb3db5e13616b7290affad2c8ac3f5ca8434d8a67108,934e09e0679a1118afc9d48051aeb90f09ff99194f35fb090756ba3ae3f498a9" ^
+    -RgAdguard "a3503421-b026-f824-403a-9718bbc84099" ^
     -Note "Microsoft no longer offers Office Professional XP. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/747b35b0-0c7c-7154-6c66-f187740aa18c."
 call :result
 

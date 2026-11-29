@@ -16,11 +16,15 @@ rem XP's support ended in July 2011. Install it after Office XP, and any service
 rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_officexp_sp1.exe (59265024 bytes): https://files.rg-adguard.net/file/85bcd206-2577-fda1-9471-c4b2a8b44fe5
+rem -RgAdguard: when nothing's been saved here, en_officexp_sp1.exe is downloaded from rg-adguard's free download (one
+rem it serves whole, not as a patch of another file), then checked against the hashes above. It's slow (one connection
+rem at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office XP Service Pack 1" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/f8866fd1-5fb8-7df3-0278-cfef82f4eeab" ^
     -Hash "e6b182691c0b8588b3dd0c3bbed449fa5f2847f9cee11e6230c24bb5131c6767" ^
+    -RgAdguard "85bcd206-2577-fda1-9471-c4b2a8b44fe5" ^
     -Note "Microsoft no longer offers Office XP Service Pack 1 as a download of its own. Put it in Installer\x86. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/f8866fd1-5fb8-7df3-0278-cfef82f4eeab."
 call :result
 

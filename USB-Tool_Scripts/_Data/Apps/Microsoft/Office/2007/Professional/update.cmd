@@ -20,11 +20,16 @@ rem   en_office_professional_2007_cd_X12-42316.iso (458766336 bytes): https://fi
 rem   en_office__professional__2007_united_states_x86__cd_480201.iso (479330304 bytes): https://files.rg-adguard.net/file/8413e74e-b0fe-cffd-7839-7674f875734c
 rem   Office_Pro_2007_English_x32.exe (420510176 bytes): https://files.rg-adguard.net/file/3d0b2f0c-df1d-43cb-adb7-54e9e8e035f2
 rem   Office_Pro_2007_English_x32_FPP.exe (420496200 bytes): https://files.rg-adguard.net/file/464763bd-1211-eda5-ea13-0005d76aa350
+rem -RgAdguard: when nothing's been saved here, en_office__professional__2007_united_states_x86__cd_480201.iso is
+rem downloaded from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked
+rem against the hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the
+rem app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional 2007" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d" ^
     -Hash "00072e60ab7e0086510d7b0571cb6da7d6dc36a767eeaa2791416415cf4745b1,f1476a7ba49a5c1624c6cc04eb93018e0759108f491499cb4728e41e774f3124,e455dacc29cc233d40d66b9da8116fc18c139bd89c31477b517eae9457de5b11,ef7a104e2cd4a75b5ef1cbbdc7d0f51b26ddeefff2bf0c9cf73844fc0c5d76d7" ^
+    -RgAdguard "8413e74e-b0fe-cffd-7839-7674f875734c" ^
     -Note "Microsoft no longer offers Office Professional 2007. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d."
 call :result
 

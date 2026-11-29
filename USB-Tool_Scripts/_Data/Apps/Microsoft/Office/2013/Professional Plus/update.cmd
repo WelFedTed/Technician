@@ -27,11 +27,16 @@ rem   en_office_professional_plus_2013_with_sp1_x86_dvd_3928181.iso (752084992 b
 rem   SW_DVD5_Office_Professional_Plus_2013w_SP1_32-BIT_X64_English_MLF_X19-35900.iso (1714896896 bytes): https://files.rg-adguard.net/file/46c0880d-e919-51eb-4b4e-93c19834dd19
 rem   SW_DVD5_Office_Professional_Plus_2013w_SP1_64Bit_English_MLF_X19-35976.ISO (918630400 bytes): https://files.rg-adguard.net/file/c437ee9e-f160-0b24-e2b8-eb2097ddf64f
 rem   SW_DVD5_Office_Professional_Plus_2013w_SP1_W32_English_MLF_X19-35821.ISO (796020736 bytes): https://files.rg-adguard.net/file/b621db77-8dcc-77b6-003c-ea147ddaf19b
+rem -RgAdguard: when nothing's been saved here, en_office_professional_plus_2013_with_sp1_x86_and_x64_dvd_3928186.iso is
+rem downloaded from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked
+rem against the hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the
+rem app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional Plus 2013" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/e4c0ea51-bedb-cd4c-5d68-c3c77ad52a6f" ^
     -Hash "2a31129a9d85896baf3eaf0a9380232cb16de0fb339675fe2405be22852612b0,236f8faae3f979ec72592a63784bba2f0d614916350c44631221b88ae9dae206,411631d03d6157dcc5ee7b16f25a498761bef2431ee4f170483e0634a0244126,71203f46b6c6c2ed7d4d626eb2454555d3d2ffd5e5f5c1184d153d04950210b1,dbd8a244999754401349bc81ef091e6b75918cb5ab6a638c21a2b8a4934fe93a,446088484ec55ab08f007fc537d4244608e27398069c43f4e412af46dd283e8f,2cd2b353bea26999e8f5ba9692ac086ed9834fe31b9b8cf488715b5fe652e58f,dcef7de8c65517e9299f7a1f3ce9bce89be4b2bdd916231ec3b994796f699dbb,918c88ced03c196ef0681ad68f73bc3ade52548d2f5e51962a5c1fa3cfef14bf,741ecef54c09b2d67b4370a745515ab04bfd4835fffa40c1df339cfdc48b3f40,52c816ccc17283d01f8b159a74f17e57b375223263377766cd27928eaf4e0f65" ^
+    -RgAdguard "80e806d7-448e-bd64-9cb9-13edb2c54945" ^
     -Note "Microsoft only offers Office Professional Plus 2013 to volume licence customers, not as a public download. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/e4c0ea51-bedb-cd4c-5d68-c3c77ad52a6f and https://files.rg-adguard.net/files/57d2a31a-5c27-0dd8-60ec-9dbb4bdd0231."
 call :result
 

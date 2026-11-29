@@ -19,11 +19,16 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   SW_DVD5_Office_2016_64Bit_English_MLF_X20-42479.ISO (851998720 bytes): https://files.rg-adguard.net/file/6d2cfe11-b46d-5709-1eba-95ad72d4e0f0
 rem   SW_DVD5_Office_2016_W32_English_MLF_X20-41370.ISO (733700096 bytes): https://files.rg-adguard.net/file/f9397094-5f6f-6510-66c6-818fb17ee4a3
+rem -RgAdguard: when nothing's been saved here, SW_DVD5_Office_2016_W32_English_MLF_X20-41370.ISO is downloaded from
+rem rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the hashes
+rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
+rem saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Standard 2016" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/717f3a41-0751-e812-1705-1fda71b770d7" ^
     -Hash "b7d0cbbd9dfc181554c2dd0546ecd1a7e6a584e7d450deee3c7b37e5c8fbfcd5,300802b6ac50a9699efe76058bd4aafc01e689dbd37cca44779996632cd9366c" ^
+    -RgAdguard "f9397094-5f6f-6510-66c6-818fb17ee4a3" ^
     -Note "Microsoft only offers Office Standard 2016 to volume licence customers, not as a public download. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/717f3a41-0751-e812-1705-1fda71b770d7."
 call :result
 

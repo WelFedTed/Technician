@@ -18,11 +18,16 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_ultimate_2007_dvd_x12-22244.iso (558557184 bytes): https://files.rg-adguard.net/file/ea149be7-cdeb-a5a5-6877-998680660953
 rem   en_office_ultimate_2007_united_states_x86_dvd_480625.iso (579127296 bytes): https://files.rg-adguard.net/file/15870d84-6fd0-416c-f109-d352c2a929ec
+rem -RgAdguard: when nothing's been saved here, en_office_ultimate_2007_united_states_x86_dvd_480625.iso is downloaded
+rem from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the
+rem hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left
+rem to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Ultimate 2007" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d" ^
     -Hash "33bfc8cd199001427769a9f7247952a47dab81a4649c516ebb0678aef52189ba,5952fd9bb667b032fc55e76cf0753ac520fe2a9a6a35e31b93b5d83e9b54b3d8" ^
+    -RgAdguard "15870d84-6fd0-416c-f109-d352c2a929ec" ^
     -Note "Microsoft no longer offers Office Ultimate 2007. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d."
 call :result
 

@@ -18,11 +18,15 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   office2003sp1-kb842532-fullfile-enu.exe (75678752 bytes): https://files.rg-adguard.net/file/2184e90f-f820-79df-c426-a70ee3de3b30
 rem   en_office_2003_sp1.iso (145430528 bytes): https://files.rg-adguard.net/file/6e3473ea-fbae-c0bb-77c6-87d9f96dbe83
+rem -RgAdguard: when nothing's been saved here, office2003sp1-kb842532-fullfile-enu.exe is downloaded from rg-adguard's
+rem free download (one it serves whole, not as a patch of another file), then checked against the hashes above. It's
+rem slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office 2003 Service Pack 1" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/070fc52d-58d5-3e68-58d6-3259fcf8f974" ^
     -Hash "5d90698dc723cdb1c00407cf1a612d88e43eea445353cc8abc0ab051bd617e4b,60e30d1458c7d5585428928f359aa15af151f28db0428559080c4c3235e1b640" ^
+    -RgAdguard "2184e90f-f820-79df-c426-a70ee3de3b30" ^
     -Note "Microsoft no longer offers Office 2003 Service Pack 1 (KB842532) as a download of its own. Put it in Installer\x86. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/070fc52d-58d5-3e68-58d6-3259fcf8f974."
 call :result
 

@@ -17,11 +17,15 @@ rem starts it)
 rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_xp_sp3.iso (103380992 bytes): https://files.rg-adguard.net/file/2e311634-6778-e056-7610-02ec2a0ff358
+rem -RgAdguard: when nothing's been saved here, en_office_xp_sp3.iso is downloaded from rg-adguard's free download (one
+rem it serves whole, not as a patch of another file), then checked against the hashes above. It's slow (one connection
+rem at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office XP Service Pack 3" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/b29ca688-3a88-0f65-2ac6-35d4d49db05f" ^
     -Hash "b7f2afbdf26b8028a775bb2773ccf205b5d00fa47df876967ff0811f326941ae" ^
+    -RgAdguard "2e311634-6778-e056-7610-02ec2a0ff358" ^
     -Note "Microsoft no longer offers Office XP Service Pack 3 (KB832671) as a download of its own. Put it in Installer\x86. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/b29ca688-3a88-0f65-2ac6-35d4d49db05f."
 call :result
 

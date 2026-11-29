@@ -21,11 +21,16 @@ rem   SW_DVD5_Office_2013_W32_English_MLF_X18-53902.ISO (640303104 bytes): https
 rem   SW_DVD5_Office_2013w_SP1_32-BIT_X64_English_MLF_X19-34823.ISO (1488080896 bytes): https://files.rg-adguard.net/file/790cd8ff-1e54-b298-9d1a-13ecb53f5b62
 rem   SW_DVD5_Office_2013w_SP1_64Bit_English_MLF_X19-34904.ISO (796663808 bytes): https://files.rg-adguard.net/file/1fda5f88-5ae8-aabd-4cce-8630fdce5e40
 rem   SW_DVD5_Office_2013w_SP1_W32_English_MLF_X19-34744.ISO (691171328 bytes): https://files.rg-adguard.net/file/d0a86508-e58f-ea7c-1faa-c9d6b8cfc59e
+rem -RgAdguard: when nothing's been saved here, SW_DVD5_Office_2013w_SP1_32-BIT_X64_English_MLF_X19-34823.ISO is
+rem downloaded from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked
+rem against the hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the
+rem app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Standard 2013" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/e4c0ea51-bedb-cd4c-5d68-c3c77ad52a6f" ^
     -Hash "748e0dab13766d4b648017d061b90e611c26b9e673c2d8d79ff51214fe150eab,4a38b756dd904ae06674537f0a6fc66b6b8673092bbc8c6bd6c2d944c1d25f9a,ede3fda0dc6b0a4d562a889062ab7d7b978a99b4ecb9ad445e7929208c4020ee,bf78f48c8f917e65a177d67de9325a00727d0b42c51f671bffa3bae39f73b682,a39c19eaac218ee3aa09c7a15eddcaa7a7023e2a0ce5b9905fadf6a92d66cc87" ^
+    -RgAdguard "790cd8ff-1e54-b298-9d1a-13ecb53f5b62" ^
     -Note "Microsoft only offers Office Standard 2013 to volume licence customers, not as a public download. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/e4c0ea51-bedb-cd4c-5d68-c3c77ad52a6f and https://files.rg-adguard.net/files/57d2a31a-5c27-0dd8-60ec-9dbb4bdd0231."
 call :result
 

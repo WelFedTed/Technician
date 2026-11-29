@@ -17,11 +17,16 @@ rem install.cmd starts it)
 rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_2007_microsoft_office_suite_service_pack_2_x86.exe (304293008 bytes): https://files.rg-adguard.net/file/dc7d0bff-e4e4-2843-fb7e-c1cdfe1984c5
+rem -RgAdguard: when nothing's been saved here, en_2007_microsoft_office_suite_service_pack_2_x86.exe is downloaded from
+rem rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the hashes
+rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
+rem saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office 2007 Service Pack 2" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/09f2772f-a169-a8c9-8c1f-c6a78abd3045" ^
     -Hash "bd260d37be6abdc8c97f3b80e494b7477f31f4184d21627cfd2eaa4a4beefe5f" ^
+    -RgAdguard "dc7d0bff-e4e4-2843-fb7e-c1cdfe1984c5" ^
     -Note "Microsoft no longer offers Office 2007 Service Pack 2 (KB953195) as a download of its own. Put it in Installer\x86. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/09f2772f-a169-a8c9-8c1f-c6a78abd3045."
 call :result
 

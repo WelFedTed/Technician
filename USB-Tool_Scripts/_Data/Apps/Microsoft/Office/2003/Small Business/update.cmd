@@ -17,11 +17,16 @@ rem on that)
 rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
 rem must be one of these (a disc copied as files can't be checked):
 rem   SW_CD_Office_SB_Ed_2003_W32_English_-2_MLF_X10-41916.EXE (271844560 bytes): https://files.rg-adguard.net/file/85200186-ee20-8893-7159-da931652f188
+rem -RgAdguard: when nothing's been saved here, SW_CD_Office_SB_Ed_2003_W32_English_-2_MLF_X10-41916.EXE is downloaded
+rem from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the
+rem hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left
+rem to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Small Business 2003" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/6743744c-9504-b7f8-a1b5-eaf6cec1a30a" ^
     -Hash "18afb0623c0ec6ed8eb9dc001327691132c374e2d1e1f7de4c7ad11e4ced1ca0" ^
+    -RgAdguard "85200186-ee20-8893-7159-da931652f188" ^
     -Note "Microsoft no longer offers Office Small Business 2003. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/6743744c-9504-b7f8-a1b5-eaf6cec1a30a."
 call :result
 

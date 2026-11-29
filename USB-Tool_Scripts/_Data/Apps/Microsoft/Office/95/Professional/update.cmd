@@ -18,11 +18,16 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_95_pro_cd1.exe (258955762 bytes): https://files.rg-adguard.net/file/df13b1f7-974e-1cbd-357c-88275d50b652
 rem   en_office_95_pro_cd2.exe (452148606 bytes): https://files.rg-adguard.net/file/95445e67-82c1-a2f9-b192-afa6212ebae0
+rem -RgAdguard: when nothing's been saved here, en_office_95_pro_cd1.exe and en_office_95_pro_cd2.exe are downloaded
+rem from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the
+rem hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left
+rem to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional 95" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/bde53206-d556-158a-6ba7-b5fe9e4e59c7" ^
     -Hash "4c72c67fc1cffbe95d011aff32def91a1e9e3ec34c58cd6c382a7a60282c9b11,7d7b541d4bab2a8469b6dde475e07d292fbe83f5ffd55a2367ed439f3873b2e2" ^
+    -RgAdguard "df13b1f7-974e-1cbd-357c-88275d50b652,95445e67-82c1-a2f9-b192-afa6212ebae0" ^
     -Note "Microsoft no longer offers Office Professional 95. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/bde53206-d556-158a-6ba7-b5fe9e4e59c7."
 call :result
 

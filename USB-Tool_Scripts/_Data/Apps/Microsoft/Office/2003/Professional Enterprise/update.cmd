@@ -18,11 +18,16 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_professional_enterprise_edition_2003_united_states_x86_cd_489281.iso (420423680 bytes): https://files.rg-adguard.net/file/fab06e83-8254-af8b-e0e3-4f118a7c2781
 rem   SW_CD_Office_Pro_2003_W32_English_-2_Ent_MLF_X10-41914.EXE (411147472 bytes): https://files.rg-adguard.net/file/4a816b9d-4902-f22c-080d-7a9cca663404
+rem -RgAdguard: when nothing's been saved here,
+rem en_office_professional_enterprise_edition_2003_united_states_x86_cd_489281.iso is downloaded from rg-adguard's free
+rem download (one it serves whole, not as a patch of another file), then checked against the hashes above. It's slow
+rem (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional Enterprise 2003" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/6743744c-9504-b7f8-a1b5-eaf6cec1a30a" ^
     -Hash "41ef7dea4c634d6bfdb9c7528ad76bc13c12853891b2472e5cc1d4744b610086,a10fe1210b8d6b6c31945adaaa3bb208c7c8be6dd4fcb78ca9ecca9b10838afb" ^
+    -RgAdguard "fab06e83-8254-af8b-e0e3-4f118a7c2781" ^
     -Note "Microsoft no longer offers Office Professional Enterprise 2003. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/6743744c-9504-b7f8-a1b5-eaf6cec1a30a."
 call :result
 

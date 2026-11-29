@@ -66,6 +66,9 @@
 #         [-Hash "<sha256>,..."]      ... and a disc image or large installer saved by hand must have one of
 #                                     these SHA-256s, or it's reported as failed (see Test-SavedCopy)
 #         [-VersionFromImage]         ... and its version is read from the saved disc (see Test-SavedCopy)
+#         [-RgAdguard "<file id>,..."]  ... and when nothing's been saved yet, these files are got from
+#                                     files.rg-adguard.net's free download (see Save-FromRgAdguard), into -Into
+#                                     (default x86), then checked against -Hash
 # Optional 32-bit and ARM64 downloads (the same options with 86 or Arm on the end):
 #   -Url86 / -Link86 / -Asset86 from the same source,
 #   or -UrlFormat86 to build it from the same version -Link captured,
@@ -143,7 +146,7 @@ param(
     [string]$UrlFormat, [string]$UrlFormat86, [string]$UrlFormatArm, [string]$Page86, [string]$PageArm,
     [string]$GitHub, [string]$Asset, [string]$Asset86, [string]$AssetArm,
     [string]$Winget, [string]$WingetType, [string]$WingetScope,
-    [switch]$Manual, [switch]$NoUpdates, [string]$Note, [string]$Action, [string]$ActionText,
+    [switch]$Manual, [switch]$NoUpdates, [string]$Note, [string]$Action, [string]$ActionText, [string]$RgAdguard,
     [string]$SaveAs, [string]$SaveAs86, [string]$SaveAsArm, [string]$Hash, [string]$Hash86, [string]$HashArm,
     [switch]$Extract, [switch]$Sfx, [switch]$Paf, [string]$Into, [string]$Into86, [string]$IntoArm,
     [switch]$Flatten, [switch]$Clean, [string]$Keep, [string]$DataFolder,
@@ -1626,6 +1629,61 @@ $script:oldVersionName = "$((Get-ChildItem -LiteralPath $AppDir -Filter '*.versi
 #     app), or it's reported as failed: a damaged copy, or not the app. A disc copied as files can't be checked like this
 #   -VersionFromImage: the version inside the disc image (see Get-ImageVersion), or of a copied disc's setup.exe,
 #     names the version file (eg. v14.0.4763.1000_2010-04-01.version), dated by that file's own date
+# -RgAdguard "<file id>,..." (with -Manual -NoUpdates): when nothing's been saved yet, each file is got from
+# files.rg-adguard.net's free download, as its "Download file using a script" button does, but without that script's own
+# tools: rg-adguard's list of links for the file (/dl/free/<id>) gives a 7-Zip archive of it on dl.rg-adguard.net and
+# the archive's SHA-1. The archive is downloaded with aria2 (the downloader rg-adguard's script uses, from aria2's own
+# GitHub releases; dl.rg-adguard.net only serves files to it), checked against that SHA-1 and unpacked into -Into
+# (default x86), and the file in it is then checked against -Hash like a copy saved by hand. Only files rg-adguard
+# serves whole are listed in update.cmd: some of its files are patches of another file, which its script rebuilds with
+# tools of its own. Its free downloads are slow and one connection at a time, so only one app downloads from it at
+# once (the others wait their turn). Returns the names of the files saved
+function Save-FromRgAdguard {
+    $ids = @($RgAdguard -split '[,;\s]+' | Where-Object { $_ })
+    $folder = Join-Path $AppDir $(if ($Into) { $Into } else { 'x86' })
+    if (-not [Environment]::Is64BitOperatingSystem) { throw "aria2's Windows build (for rg-adguard's downloads) needs 64-bit Windows" }
+    $aria2 = Get-Tool 'aria2c.exe' 'https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip' -Zipped
+    $mutex = New-Object Threading.Mutex($false, 'Global\USB-Tool-rg-adguard')
+    $owned = $false
+    $savedNames = @()
+    try {
+        try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
+        if (-not $owned) {
+            Say "Waiting for another app's download from rg-adguard to finish (its free downloads are one at a time)..."
+            try { [void]$mutex.WaitOne() } catch [Threading.AbandonedMutexException] { }
+            $owned = $true
+        }
+        foreach ($id in $ids) {
+            $list = ((& $curl -sL --fail --retry 2 --connect-timeout 20 -A $userAgent "https://files.rg-adguard.net/dl/free/$id" 2>$null) -join "`n") -replace "`r", ''
+            if ($LASTEXITCODE -ne 0) { throw "Couldn't get rg-adguard's download link for file $id" }
+            # <link>, then indented lines, one of them checksum=sha-1=<sha1>
+            $m = [regex]::Match($list, "(?m)^(https://dl\.rg-adguard\.net/files/$([regex]::Escape($id))\.7z\S*)[ \t]*\n(?:[ \t]+\S[^\n]*\n)*?[ \t]+checksum=sha-1=([0-9a-fA-F]{40})")
+            if (-not $m.Success) { throw "rg-adguard's list of links has no download for file $id" }
+            $staging = New-StagingPath 'rg-adguard'
+            New-Item -ItemType Directory -Path $staging | Out-Null
+            try {
+                Say "Downloading file $id from rg-adguard (its free download: one connection, so it can be slow)..."
+                & $aria2 --async-dns=false --disable-ipv6 -x1 -s1 -j1 --file-allocation=none --summary-interval=0 --console-log-level=warn "--checksum=sha-1=$($m.Groups[2].Value)" -d $staging -o 'download.7z' $m.Groups[1].Value
+                if ($LASTEXITCODE -ne 0) { throw "aria2 couldn't download it, or it wasn't the file rg-adguard listed (exit code $LASTEXITCODE)" }
+                $unpacked = Join-Path $staging 'unpacked'
+                Expand-ToStaging (Join-Path $staging 'download.7z') '7z' $unpacked ''
+                New-Item -ItemType Directory -Path $folder -Force | Out-Null
+                foreach ($f in Get-ChildItem -LiteralPath $unpacked -File -Recurse) {
+                    Move-Item -LiteralPath $f.FullName -Destination (Join-Path $folder $f.Name) -Force
+                    $savedNames += $f.Name
+                    Say "Saved $($f.Name)"
+                }
+            }
+            finally { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    finally {
+        if ($owned) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
+    return $savedNames
+}
+
 # Returns the names of the files that don't match (none: all is well)
 function Test-SavedCopy([object[]]$saved) {
     $known = @($Hash -split '[,;\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToUpper() })
@@ -1693,9 +1751,26 @@ if ($Manual) {
     if ($NoUpdates) {
         $saved = @(Get-ChildItem -LiteralPath $AppDir -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Extension -notin @('.version', '.sfv', '.par2') -and $_.Name -ne 'update-in-progress.txt' })
+        # nothing saved yet: rg-adguard's free download, if update.cmd lists one
+        $fetched = @()
+        if (-not $saved -and $RgAdguard) {
+            Say "It isn't on this USB yet, so it's downloaded from files.rg-adguard.net."
+            try { $fetched = @(Save-FromRgAdguard) }
+            catch {
+                $rgWhy = $_.Exception.Message
+                Say "WARNING: couldn't download it from rg-adguard: $rgWhy"
+            }
+            $saved = @(Get-ChildItem -LiteralPath $AppDir -Recurse -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Extension -notin @('.version', '.sfv', '.par2') -and $_.Name -ne 'update-in-progress.txt' })
+        }
         if ($saved) {
             if ($Hash -or $VersionFromImage) {
                 $bad = @(Test-SavedCopy $saved)
+                # (a download that isn't one of the known copies is deleted, so the next update tries again)
+                foreach ($name in @($bad | Where-Object { $fetched -contains $_ })) {
+                    Get-ChildItem -LiteralPath $AppDir -Recurse -File -Filter $name | Remove-Item -Force
+                    Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File | Remove-Item -Force
+                }
                 if ($bad) {
                     $message = "$($bad -join ', ') doesn't match any known copy of $Name (its SHA-256 isn't one of those listed in update.cmd): it may be damaged, or not this app. Replace it with a good copy."
                     Say "FAILED: $message"
@@ -1710,6 +1785,7 @@ if ($Manual) {
         Say "It isn't on this USB yet."
     }
     Say 'This app has to be updated by hand.'
+    if ($rgWhy) { Say "(rg-adguard's download didn't work: $rgWhy)" }
     if ($Page) { Say "Download it from: $Page" }
     if ($Note) { Say $Note }
     if ($Action) { Say "Or run $Action in the app's folder$(if ($ActionText) { " ($ActionText)" })." }
