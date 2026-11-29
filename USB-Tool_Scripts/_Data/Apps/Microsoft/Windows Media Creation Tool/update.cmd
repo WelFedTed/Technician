@@ -1,6 +1,6 @@
 @echo off
 
-title Updating PowerToys
+title Updating Windows Media Creation Tool
 
 rem Updates this app with the shared helper _Data\Apps\_Update-App.ps1 (see that file for the options)
 rem Run it on its own, or let Update-Tool.cmd run it for every app
@@ -11,13 +11,13 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
-rem Installer
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
-    -Name "PowerToys (installer)" ^
-    -GitHub "microsoft/PowerToys" ^
-    -Asset "^PowerToysSetup-[\d.]+-x64\.exe$" -Into "x64" ^
-    -AssetArm "^PowerToysSetup-[\d.]+-arm64\.exe$" -IntoArm "ARM64" ^
-    -Clean
+rem Portable
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Portable" ^
+    -Name "Windows Media Creation Tool (11 on 64-bit PCs, 10 on 32-bit)" ^
+    -Url "https://go.microsoft.com/fwlink/?linkid=2156295" ^
+    -SaveAs "MediaCreationTool_Win11.exe" -Into "x64" ^
+    -Url86 "https://go.microsoft.com/fwlink/?LinkId=691209" ^
+    -SaveAs86 "MediaCreationTool_Win10.exe" -Into86 "x86"
 call :result
 
 if /i not "%~1" == "/nopause" pause

@@ -1,6 +1,6 @@
 @echo off
 
-title Updating Windows App
+title Updating windows-iso-downloader
 
 rem Updates this app with the shared helper _Data\Apps\_Update-App.ps1 (see that file for the options)
 rem Run it on its own, or let Update-Tool.cmd run it for every app
@@ -11,14 +11,15 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
-rem Installer
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
-    -Name "Windows App (Remote Desktop)" ^
-    -Page "https://learn.microsoft.com/en-us/windows-app/whats-new?tabs=windows" ^
-    -Link "fwlink/\?linkid=(\d+)[^>]*>Windows 64-bit<" ^
-    -UrlFormat "https://go.microsoft.com/fwlink/?linkid={0}" -Into "x64" ^
-    -Link86 "fwlink/\?linkid=(\d+)[^>]*>Windows 32-bit<" -Into86 "x86" ^
-    -LinkArm "fwlink/\?linkid=(\d+)[^>]*>Windows Arm64<" -IntoArm "ARM64" ^
+rem CLI
+rem msdl, the project's command-line tool (Microsoft's own signed download links for Windows ISOs, got the way Fido gets
+rem them), from its GitHub releases (tagged cli/v<version>): the newest release that has the Windows build, so a release
+rem of the project's web app without one is passed over. There's only a 64-bit Windows build, saved as msdl.exe (the
+rem name its README uses)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0CLI" ^
+    -Name "windows-iso-downloader (msdl)" ^
+    -GitHub "starkSV/windows-iso-downloader" -PreRelease -SkipPreReleases ^
+    -Asset "^msdl-windows-amd64\.exe$" -SaveAs "msdl.exe" -Into "x64" ^
     -Clean
 call :result
 

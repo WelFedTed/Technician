@@ -12,7 +12,7 @@ set "result=0"
 set "resultRank=0"
 
 rem Installer
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Visual Studio Code (installer)" ^
     -Url "https://update.code.visualstudio.com/latest/win32-x64/stable" -Into "x64" ^
     -UrlArm "https://update.code.visualstudio.com/latest/win32-arm64/stable" -IntoArm "ARM64" ^
@@ -21,7 +21,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -A
 call :result
 
 rem Portable
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Portable" -MoveFrom "%~dp0..\Visual Studio Code (VSCode) Portable" ^
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Portable" -MoveFrom "%~dp0..\..\Visual Studio Code (VSCode) Portable" ^
     -Name "Visual Studio Code (portable zip)" ^
     -Url "https://update.code.visualstudio.com/latest/win32-x64-archive/stable" -Into "x64" ^
     -UrlArm "https://update.code.visualstudio.com/latest/win32-arm64-archive/stable" -IntoArm "ARM64" ^
@@ -30,7 +30,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -A
 call :result
 
 rem CLI
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0CLI" ^
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0CLI" ^
     -Name "Visual Studio Code command line (code tunnel)" ^
     -Url "https://update.code.visualstudio.com/latest/cli-win32-x64/stable" -Into "x64" ^
     -UrlArm "https://update.code.visualstudio.com/latest/cli-win32-arm64/stable" -IntoArm "ARM64" ^

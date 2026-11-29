@@ -1,5 +1,5 @@
 param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
-. "$PSScriptRoot\..\_Build-App.ps1"
+. "$PSScriptRoot\..\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
 # Builds "Code - OSS" from source (github.com/microsoft/vscode) into Built\x64: the open source build of VS Code,

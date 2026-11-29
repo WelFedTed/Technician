@@ -12,7 +12,7 @@ set "result=0"
 set "resultRank=0"
 
 rem Installer
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Installer" -MoveFrom "%~dp0." ^
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" -MoveFrom "%~dp0." ^
     -Name "WinDbg" ^
     -Page "https://aka.ms/windbg/download" ^
     -Link "https://windbg\.download\.prss\.microsoft\.com/dbazure/prod/[\d-]+/windbg\.msixbundle" ^

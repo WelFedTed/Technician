@@ -1,6 +1,6 @@
 @echo off
 
-title Updating Windows 11 Installation Assistant
+title Updating Windows App
 
 rem Updates this app with the shared helper _Data\Apps\_Update-App.ps1 (see that file for the options)
 rem Run it on its own, or let Update-Tool.cmd run it for every app
@@ -11,11 +11,15 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
-rem Portable
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Portable" -MoveFrom "%~dp0." ^
-    -Name "Windows 11 Installation Assistant" ^
-    -Url "https://go.microsoft.com/fwlink/?linkid=2171764" ^
-    -SaveAs "Windows11InstallationAssistant.exe" -Into "x86"
+rem Installer
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
+    -Name "Windows App (Remote Desktop)" ^
+    -Page "https://learn.microsoft.com/en-us/windows-app/whats-new?tabs=windows" ^
+    -Link "fwlink/\?linkid=(\d+)[^>]*>Windows 64-bit<" ^
+    -UrlFormat "https://go.microsoft.com/fwlink/?linkid={0}" -Into "x64" ^
+    -Link86 "fwlink/\?linkid=(\d+)[^>]*>Windows 32-bit<" -Into86 "x86" ^
+    -LinkArm "fwlink/\?linkid=(\d+)[^>]*>Windows Arm64<" -IntoArm "ARM64" ^
+    -Clean
 call :result
 
 if /i not "%~1" == "/nopause" pause

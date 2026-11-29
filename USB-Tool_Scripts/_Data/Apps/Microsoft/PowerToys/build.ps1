@@ -1,5 +1,5 @@
 param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
-. "$PSScriptRoot\..\_Build-App.ps1"
+. "$PSScriptRoot\..\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
 # Builds PowerToys from source (github.com/microsoft/PowerToys) into Built\x64 (and Built\ARM64 when Visual Studio

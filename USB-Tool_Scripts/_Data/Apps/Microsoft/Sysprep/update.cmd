@@ -7,7 +7,7 @@ rem Run it on its own, or let Update-Tool.cmd run it for every app
 
 rem clear PSModulePath so Windows PowerShell loads its own modules (it breaks if started from PowerShell 7)
 set "PSModulePath="
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0." ^
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0." ^
     -Name "Sysprep" ^
     -Manual ^
     -Note "Sysprep is built into Windows (C:\Windows\System32\Sysprep), so there is nothing to download. run.cmd starts the one on the PC."
