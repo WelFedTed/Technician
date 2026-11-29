@@ -1587,10 +1587,14 @@ function Test-AppFiles([object[]]$jobs, [switch]$Quiet) {
     return $true
 }
 
-# Checked today (see "Checked today" below): this app's check file, <the USB tool's _Data>\Checked\<its folder, from the
-# USB's root, and its -Name>.txt, holding "<date>|<current, updated or manual>". (Outside a USB tool, eg. a test folder:
-# in %LOCALAPPDATA%\USB-Tool\checked)
-function Get-CheckedPath {
+# Checked today (see "Checked today" below): one list for every app, the USB tool's _Data\Checked.csv, a row per app
+# (Folder: its folder, from the USB's root; App: its -Name; Last Checked: yyyy-MM-dd; Result: Up to date, Updated or
+# Update by hand), sorted by folder, so it can be opened in Excel. (Outside a USB tool, eg. a test folder:
+# %LOCALAPPDATA%\USB-Tool\Checked.csv.) Apps are updated side by side, so it's only read and changed while holding a
+# mutex, and written in full to a temporary file that then replaces it, so a run cut off part way leaves the old list
+# whole. (While it's open in Excel, which locks it, a check can't be saved: that app is just checked again next run.)
+$script:checkedResults = [ordered]@{ current = 'Up to date'; updated = 'Updated'; manual = 'Update by hand' }
+function Get-CheckedList {
     $folder = [IO.Path]::GetFullPath($AppDir).TrimEnd('\')
     $data = ''
     $search = $folder
@@ -1599,20 +1603,68 @@ function Get-CheckedPath {
         if (Test-Path -LiteralPath (Join-Path $search '_Data\Apps')) { $data = Join-Path $search '_Data'; break }
         $search = Split-Path -Parent $search
     }
-    $dir = if ($data) { Join-Path $data 'Checked' } else { Join-Path $env:LOCALAPPDATA 'USB-Tool\checked' }
+    $dir = if ($data) { $data } else { Join-Path $env:LOCALAPPDATA 'USB-Tool' }
     $base = if ($data) { Split-Path -Parent $data } else { '' }
     $relative = if ($base -and $folder.StartsWith($base, [StringComparison]::OrdinalIgnoreCase)) { $folder.Substring($base.Length).TrimStart('\') } else { $folder }
-    Join-Path $dir (("$relative $Name" -replace '[\\/:*?"<>|]', '~') + '.txt')
+    [pscustomobject]@{ Path = Join-Path $dir 'Checked.csv'; Folder = $relative; App = $Name; Dir = $dir }
 }
-function Set-Checked([string]$status) {
+# runs $action with the list's rows (an ordered dictionary of "<folder>`n<app>" = its row) and this app's key, while
+# holding the mutex; with -Save, writes them back afterwards. Returns $action's output; gives up quietly (as "not
+# checked") if the list can't be had in 30 seconds, or can't be read or written.
+function Use-CheckedList([scriptblock]$action, [switch]$Save) {
+    $list = Get-CheckedList
+    $mutex = New-Object Threading.Mutex($false, 'Global\USB-Tool-checked')
+    $owned = $false
+    $temp = $null
     try {
-        $path = Get-CheckedPath
-        New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
-        [IO.File]::WriteAllText($path, "$((Get-Date).ToString('yyyy-MM-dd'))|$status")
+        try { $owned = $mutex.WaitOne(30000) } catch [Threading.AbandonedMutexException] { $owned = $true }
+        if (-not $owned) { return }
+        $rows = [ordered]@{}
+        if (Test-Path -LiteralPath $list.Path) {
+            [IO.File]::ReadAllText($list.Path) | ConvertFrom-Csv | ForEach-Object {
+                if ($_.Folder -and $_.App) { $rows["$($_.Folder)`n$($_.App)"] = $_ }
+            }
+        }
+        $result = & $action $rows "$($list.Folder)`n$($list.App)" $list
+        if ($Save) {
+            New-Item -ItemType Directory -Path $list.Dir -Force | Out-Null
+            $csv = @($rows.Values | Sort-Object Folder, App | Select-Object Folder, App, 'Last Checked', Result | ConvertTo-Csv -NoTypeInformation)
+            if (-not $rows.Count) { $csv = @('"Folder","App","Last Checked","Result"') }
+            $temp = "$($list.Path).$PID.tmp"
+            # (UTF-8 with a BOM, so Excel shows any accented names right)
+            [IO.File]::WriteAllText($temp, (($csv -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($true)))
+            if (Test-Path -LiteralPath $list.Path) { [IO.File]::Replace($temp, $list.Path, [NullString]::Value) } else { [IO.File]::Move($temp, $list.Path) }
+            $temp = $null
+            # (the old ways: a Checked folder of one file per app)
+            $old = Join-Path $list.Dir 'Checked'
+            if (Test-Path -LiteralPath $old -PathType Container) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+        $result
     }
     catch { }
+    finally {
+        if ($temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+        if ($owned) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
 }
-function Clear-Checked { try { Remove-Item -LiteralPath (Get-CheckedPath) -Force -ErrorAction SilentlyContinue } catch { } }
+# "<yyyy-MM-dd>|<current, updated or manual>" for this app's last check, or nothing
+function Get-Checked {
+    Use-CheckedList {
+        param($rows, $key)
+        $row = $rows[$key]
+        if (-not $row) { return }
+        $status = @($script:checkedResults.Keys | Where-Object { $script:checkedResults[$_] -eq $row.Result })[0]
+        if ($status) { "$($row.'Last Checked')|$status" }
+    }
+}
+function Set-Checked([string]$status) {
+    [void](Use-CheckedList -Save {
+        param($rows, $key, $list)
+        $rows[$key] = [pscustomobject][ordered]@{ Folder = $list.Folder; App = $list.App; 'Last Checked' = (Get-Date).ToString('yyyy-MM-dd'); Result = $script:checkedResults[$status] }
+    })
+}
+function Clear-Checked { [void](Use-CheckedList -Save { param($rows, $key) $rows.Remove($key) }) }
 
 # older versions of this script named undated-version files vunknown_<date>.version;
 # rename them to v<date>.version and refresh the checksums that list the file name
@@ -2029,13 +2081,13 @@ function Save-IsoVersion([string]$build, [string]$note) {
 }
 
 # Checked today: every app's last check (its date, and whether it was up to date, updated, or left to be updated by
-# hand) is kept in the USB tool's _Data\Checked folder (one small file per app, kept apart from the app's own files so
-# its checksums aren't touched). An app already checked today is counted as it was then, without asking any website, so
+# hand) is kept in one list, the USB tool's _Data\Checked.csv (kept apart from the apps' own files so their checksums
+# aren't touched). An app already checked today is counted as it was then, without asking any website, so
 # a second run the same day is quick; Update-Tool.cmd /force (USB_TOOL_FORCE=1, as a person running update.cmd themself
 # can set too) checks every app again. A failure isn't kept, so it's tried again on the next run. Not skipped: an app
 # whose files have gone since, or one to be updated by hand whose disc has been saved here since.
 if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly) {
-    $checked = try { [IO.File]::ReadAllText((Get-CheckedPath)).Trim() } catch { '' }
+    $checked = "$(Get-Checked)"
     if ($checked -match '^(\d{4}-\d{2}-\d{2})\|(current|updated|manual)$' -and $Matches[1] -eq (Get-Date).ToString('yyyy-MM-dd')) {
         $last = $Matches[2]
         if ($last -eq 'manual') {
