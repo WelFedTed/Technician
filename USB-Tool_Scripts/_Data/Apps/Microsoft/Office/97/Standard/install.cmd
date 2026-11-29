@@ -198,7 +198,7 @@ rem ----------------------------------------------------------------------------
 	set "runDir=%runDir:~0,-1%"
 	cd /d "%runDir%"
 
-	rem the Office Deployment Tool (a setup.exe, for volume editions such as Office LTSC Standard 2024) installs what a
+	rem the Office Deployment Tool (a setup.exe with a configuration.xml, as Office's volume editions use) installs what a
 	rem configuration.xml says: the one in this app's folder (from the repo), or else one saved next to setup.exe
 	set "odtConfig="
 	if /i "%runFile%" == "setup.exe" if exist "%runDir%\configuration.xml" set "odtConfig=%runDir%\configuration.xml"

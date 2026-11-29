@@ -261,6 +261,11 @@ rem ----------------------------------------------------------------------------
 	rem  and so did its 2007 folder, eg. Microsoft\Office\2007\Professional)
 	call :retireGroup "_Data\Apps\Microsoft\Office" "2024\Home"
 	call :retireGroup "_Data\Apps\Microsoft\Office\2007" "Professional"
+	rem the Office "(Volume)" editions, removed from the repo (only the retail editions are kept): their folders on the
+	rem drive are deleted, with whatever was downloaded or saved in them
+	for %%Y in (2013 2016 2019 2021 2024) do for %%E in ("Professional Plus" "Standard" "Project Professional" "Project Standard" "Visio Professional" "Visio Standard") do call :removeApp "_Data\Apps\Microsoft\Office\%%Y\%%~E (Volume)"
+	rem (and the other volume licence-only editions: Standard, and the LTSC editions)
+	for %%E in ("2013\Standard" "2016\Standard" "2021\LTSC Professional Plus" "2021\LTSC Standard" "2024\LTSC Professional Plus" "2024\LTSC Standard") do call :removeApp "_Data\Apps\Microsoft\Office\%%~E"
 	call :moveFolder "_Data\Apps\Microsoft Safety Scanner (MSERT)" "_Data\Apps\Microsoft\Safety Scanner (MSERT)"
 	call :moveFolder "_Data\Apps\Microsoft Security Essentials" "_Data\Apps\Microsoft\Security Essentials"
 	call :moveFolder "_Data\Apps\Microsoft Visual C++ (VC++) Redistributables" "_Data\Apps\Microsoft\Visual C++ Redistributables (VC++)"
@@ -432,6 +437,17 @@ rem left there, as only its owner knows which app it belongs to.
 	echo:
 	echo "%~1" now has a folder for each app in it, eg. "%~1\%~2":
 	echo move what's in "%~1\%~3" into the %~3 folder of the one it belongs to.
+	exit /b 0
+
+rem an app removed from the repo: its folder on the drive is deleted, with what was downloaded or saved in it (not if the
+rem repo has it again, so an app that's brought back is kept)
+:removeApp
+	if not exist "%root%%~1\" exit /b 0
+	if exist "%src%\%~1\update.cmd" exit /b 0
+	echo:
+	echo Removing "%~1" (no longer part of the USB tool)...
+	rmdir /s /q "%root%%~1"
+	if exist "%root%%~1\" echo Couldn't remove all of it ^(is a file in it open?^), so it's tried again next time.
 	exit /b 0
 
 rem Update-Tool.cmd's newest version, from GitHub: sets selfChanged=1 and selfNew=<the downloaded file> when it differs
