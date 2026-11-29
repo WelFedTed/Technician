@@ -1,0 +1,12 @@
+<!-- Office Deployment Tool settings for this folder's install.cmd (setup.exe /configure configuration.xml):
+     Office Standard 2019 (Volume) (Standard2019Volume), English (en-US), 64-bit, from Microsoft's PerpetualVL2019 channel.
+     Activate it with the organisation's volume key (MAK) or KMS. Options:
+     https://learn.microsoft.com/microsoft-365-apps/deploy/office-deployment-tool-configuration-options -->
+<Configuration>
+  <Add OfficeClientEdition="64" Channel="PerpetualVL2019">
+    <Product ID="Standard2019Volume">
+      <Language ID="en-us" />
+    </Product>
+  </Add>
+  <Display Level="Full" AcceptEULA="FALSE" />
+</Configuration>

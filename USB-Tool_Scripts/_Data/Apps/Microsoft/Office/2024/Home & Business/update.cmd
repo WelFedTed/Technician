@@ -11,14 +11,18 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
-rem Installer (saved by hand, once: Microsoft's offline installer, HomeBusiness2024Retail.img, needs the Microsoft
-rem account the copy of Office was bought with. Office updates itself once it's installed, so the copy here doesn't need
-rem replacing when Microsoft releases updates. install.cmd mounts the .img and starts the setup.exe on it)
+rem Installer (Microsoft's offline installer, the English (en-US) HomeBusiness2024Retail.img, about 5.5 GB, from the
+rem Office CDN: its link has no version in it, so the server's ETag and size say whether it's changed, and it's only
+rem downloaded again when it has. -Hash is its SHA-256 as files.rg-adguard.net lists it, so a damaged or different
+rem download isn't used; if Microsoft replaces the image, the update fails until the new image's hash is put here. It's
+rem too big for a FAT32 USB (4 GB a file at most), so the USB needs NTFS or exFAT. Office updates itself once it's
+rem installed. It's activated with its product key or the Microsoft account it was bought with. install.cmd mounts the
+rem .img and starts the setup.exe on it)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Home & Business 2024" ^
-    -Manual -NoUpdates ^
-    -Page "https://support.microsoft.com/office/use-the-office-offline-installer-f0a85fe7-118f-41cb-a791-d59cef96ad1c" ^
-    -Note "Sign in at account.microsoft.com/services with the Microsoft account Office was bought with, then choose Install, Other options, Download an offline installer (or use the Windows and Office ISO Download Tool in this USB tool). Put the .img in Installer\x86, or, on a FAT32 USB (which can't hold files over 4 GB), what's inside it."
+    -Url "https://officecdn.microsoft.com/db/492350f6-3a01-4f97-b9c0-c7c6ddf67d60/media/en-us/HomeBusiness2024Retail.img" ^
+    -Hash "1dfc16294b932745d7e883f47f4650bfd41a62ea61eabcfe92dfb2625d1add91" ^
+    -Into "x86" -Clean
 call :result
 
 if /i not "%~1" == "/nopause" pause

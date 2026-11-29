@@ -198,9 +198,12 @@ rem ----------------------------------------------------------------------------
 	set "runDir=%runDir:~0,-1%"
 	cd /d "%runDir%"
 
-	rem the Office Deployment Tool (for volume editions, eg. Office LTSC 2024) is a setup.exe that installs what its
-	rem configuration.xml says, so when there's one next to setup.exe it's used (unless other arguments are given)
-	if /i "%runFile%" == "setup.exe" if exist "configuration.xml" if not defined arguments set "arguments=/configure configuration.xml"
+	rem the Office Deployment Tool (a setup.exe, for volume editions such as Office LTSC Standard 2024) installs what a
+	rem configuration.xml says: the one in this app's folder (from the repo), or else one saved next to setup.exe
+	set "odtConfig="
+	if /i "%runFile%" == "setup.exe" if exist "%runDir%\configuration.xml" set "odtConfig=%runDir%\configuration.xml"
+	if /i "%runFile%" == "setup.exe" if exist "%~dp0configuration.xml" set "odtConfig=%~dp0configuration.xml"
+	if defined odtConfig if "%~1" == "" if not defined arguments goto runOdt
 
 	if "%openPrompt%" == "1" goto openPrompt
 
@@ -215,6 +218,20 @@ rem ----------------------------------------------------------------------------
 	)
 
 	if defined openAfter explorer.exe "%openAfter%"
+	exit /b
+
+	:runOdt
+	rem setup.exe /configure configuration.xml, as administrator (it installs for the whole PC); it downloads Office from
+	rem Microsoft as it installs, so it needs the internet (the paths reach PowerShell in variables, so spaces, ' & ( !
+	rem in them are kept)
+	echo Starting %runFile% /configure configuration.xml (it downloads Office from Microsoft as it installs)...
+	set "odtSetup=%runDir%\%runFile%"
+	powershell -NoProfile -Command "$q = [char]34; try { Start-Process -FilePath $env:odtSetup -ArgumentList ('/configure ' + $q + $env:odtConfig + $q) -WorkingDirectory $env:runDir -Verb RunAs -ErrorAction Stop } catch { exit 1 }"
+	if errorlevel 1 (
+		echo Couldn't start it as administrator ^(was the UAC prompt declined?^)
+		pause
+		exit /b 1
+	)
 	exit /b
 
 	:openPrompt

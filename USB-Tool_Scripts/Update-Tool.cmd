@@ -214,8 +214,10 @@ rem ----------------------------------------------------------------------------
 	call :moveFolder "_Data\Apps\Intel PresentMon" "_Data\Apps\Intel\PresentMon"
 	call :moveFolder "_Data\Apps\Microsoft Activation Scripts (MAS)" "_Data\Apps\Massgrave.dev\Microsoft Activation Scripts (MAS)"
 	call :moveFolder "_Data\Apps\Microsoft Office" "_Data\Apps\Microsoft\Office"
-	rem (Microsoft\Office became a group, with a folder for each year and edition, eg. Microsoft\Office\2024\Home)
-	call :retireOffice
+	rem (Microsoft\Office became a group, with a folder for each year and edition, eg. Microsoft\Office\2024\Home,
+	rem  and so did its 2007 folder, eg. Microsoft\Office\2007\Professional)
+	call :retireGroup "_Data\Apps\Microsoft\Office" "2024\Home"
+	call :retireGroup "_Data\Apps\Microsoft\Office\2007" "Professional"
 	call :moveFolder "_Data\Apps\Microsoft Safety Scanner (MSERT)" "_Data\Apps\Microsoft\Safety Scanner (MSERT)"
 	call :moveFolder "_Data\Apps\Microsoft Security Essentials" "_Data\Apps\Microsoft\Security Essentials"
 	call :moveFolder "_Data\Apps\Microsoft Visual C++ (VC++) Redistributables" "_Data\Apps\Microsoft\Visual C++ Redistributables (VC++)"
@@ -373,19 +375,22 @@ rem (only on a drive in the old layout: the folder still has its own update.cmd,
 	if exist "%root%%~1\%~3\" rmdir /s /q "%root%%~1\%~3"
 	exit /b 0
 
-rem Microsoft\Office, from when it was one app, became a group with a folder for each year and edition (eg.
-rem Microsoft\Office\2024\Home, each with its own scripts): its old scripts are removed, as a folder with an update.cmd
-rem is an app, so the editions in it wouldn't be found (only on a drive in the old layout, once the repo's editions are
-rem there). An installer saved in its old Installer folder is left there, as only its owner knows which edition it is.
-:retireOffice
-	set "office=%root%_Data\Apps\Microsoft\Office"
-	if not exist "%office%\update.cmd" exit /b 0
-	if not exist "%office%\2024\Home\update.cmd" exit /b 0
-	for %%S in (update.cmd install.cmd run.cmd) do if exist "%office%\%%S" del /q "%office%\%%S"
-	if not exist "%office%\Installer\" exit /b 0
+rem an app folder that became a group, with an app in each subfolder (eg. Microsoft\Office, now with a folder for each
+rem year and edition, eg. Microsoft\Office\2024\Home, each with its own scripts): its old scripts are removed, as a
+rem folder with an update.cmd is an app, so the apps in it wouldn't be found (only on a drive in the old layout, once
+rem the repo's apps are there: the second argument is one of them). What was saved in its old Installer / Portable / CLI folders is
+rem left there, as only its owner knows which app it belongs to.
+:retireGroup
+	if not exist "%root%%~1\update.cmd" exit /b 0
+	if not exist "%root%%~1\%~2\update.cmd" exit /b 0
+	for %%S in (update.cmd install.cmd run.cmd cli.cmd) do if exist "%root%%~1\%%S" del /q "%root%%~1\%%S"
+	for %%T in (Installer Portable CLI) do if exist "%root%%~1\%%T\" call :retireGroupNote "%~1" "%~2" "%%T"
+	exit /b 0
+
+:retireGroupNote
 	echo:
-	echo Microsoft Office now has a folder for each year and edition, eg. _Data\Apps\Microsoft\Office\2024\Home:
-	echo move what's in _Data\Apps\Microsoft\Office\Installer into the Installer folder of the edition it is.
+	echo "%~1" now has a folder for each app in it, eg. "%~1\%~2":
+	echo move what's in "%~1\%~3" into the %~3 folder of the one it belongs to.
 	exit /b 0
 
 rem replaces the drive's v<date>.version file (in its root) with one for today, eg. v2026-11-14.version,

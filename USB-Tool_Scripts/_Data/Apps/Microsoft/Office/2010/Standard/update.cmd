@@ -1,6 +1,6 @@
 @echo off
 
-title Updating Microsoft Office 2007
+title Updating Microsoft Office Standard 2010
 
 rem Updates this app with the shared helper _Data\Apps\_Update-App.ps1 (see that file for the options)
 rem Run it on its own, or let Update-Tool.cmd run it for every app
@@ -11,12 +11,13 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
-rem Installer (saved by hand, once: Office 2007's support ended in October 2017, and Microsoft no longer offers it.
-rem install.cmd starts setup.exe, or mounts an .img / .iso of the CD and starts the setup.exe on it)
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
-    -Name "Microsoft Office 2007" ^
+rem Installer (saved by hand, once: Microsoft no longer offers Office Standard 2010. Office 2010's support ended in
+rem October 2020. install.cmd starts the setup.exe on the disc, or mounts an .iso / .img of it and starts the setup.exe
+rem on that)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
+    -Name "Microsoft Office Standard 2010" ^
     -Manual -NoUpdates ^
-    -Note "Microsoft no longer offers Office 2007. Copy its CD into Installer\x86 (setup.exe and the folders next to it), or put an .iso of the CD there. Its product key is on the CD's case or the PC's sticker."
+    -Note "Microsoft no longer offers Office Standard 2010. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there; a 64-bit disc goes in Installer\x64 instead (used first on 64-bit Windows). You can check a copy's SHA-1 or SHA-256 at files.rg-adguard.net, by searching for its file name."
 call :result
 
 if /i not "%~1" == "/nopause" pause
