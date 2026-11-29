@@ -432,13 +432,23 @@ function Get-MirrorFor([string]$folder) {
 # -HashList: the SHA-256 the download must have is read from its publisher's own list of checksums (eg. a Linux
 # distro's SHA256SUMS, published next to each release), for downloads that change too often to pin with -Hash.
 # -HashList is the list's address: a whole one, or a name relative to the download's folder (eg. "SHA256SUMS");
-# {0} in it is the download's file name (eg. "{0}.sha256" for a list of its own). Lines like
+# {0} in it is the download's file name (eg. "{0}.sha256" for a list of its own), and a name with * in it is the one
+# file in the download's folder listing that matches it (eg. "*-CHECKSUM", for Fedora's, which isn't named after the
+# ISO: Fedora-Workstation-45-1.4-x86_64-CHECKSUM for Fedora-Workstation-Live-45-1.4.x86_64.iso). Lines like
 # "<sha256>  <file>" / "<sha256> *<file>" (sha256sum's) or "SHA256 (<file>) = <sha256>" (BSD's) are read, or a
 # list that's just one SHA-256. The download must match the one listed for its name, or the update fails
 function Test-HashList([string]$hash, [string]$fileName, [string]$link, [string]$finalUrl) {
     $linkName = [Uri]::UnescapeDataString(($link -split '[?#]')[0].Split('/')[-1])
     $listUrl = $HashList -f $linkName
     if ($listUrl -notmatch '^https?://') { $listUrl = (($link -split '[?#]')[0] -replace '/[^/]*$', '') + '/' + $listUrl }
+    if ($listUrl.Split('/')[-1] -match '\*') {
+        $folder = $listUrl -replace '/[^/]*$', '/'
+        $pattern = $listUrl.Split('/')[-1]
+        $names = @([regex]::Matches((Get-Text $folder), 'href="(?:\./)?([^"?#/]+)"') | ForEach-Object { [Uri]::UnescapeDataString($_.Groups[1].Value) } |
+            Where-Object { $_ -like $pattern } | Select-Object -Unique)
+        if ($names.Count -ne 1) { throw "$folder lists $(if ($names.Count) { "$($names.Count) files" } else { 'no file' }) named like $pattern, so its checksum list can't be found" }
+        $listUrl = $folder + $names[0]
+    }
     $text = Get-Text $listUrl
     $listed = @{}
     foreach ($line in $text -split "`r?`n") {
@@ -2203,6 +2213,20 @@ try {
         $releases = @([regex]::Matches($indexHtml, $PageIndexLink, 'IgnoreCase') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
         if (-not $releases) { throw "No release matching '$PageIndexLink' on $PageIndex (the page may have changed)" }
         $release = Select-Highest $releases
+        # (a newer release whose page doesn't have the download yet, eg. a mirror's folder made before its ISO arrives:
+        # the one before it, trying up to 3)
+        if ($Link -and $Page -match '\{0\}') {
+            $left = [Collections.Generic.List[string]]$releases
+            for ($try = 1; $try -lt 3 -and $left.Count -gt 1; $try++) {
+                # (only a page that loads without the download: one that doesn't load fails as usual below, rather than
+                # this going back to an older release, which -Clean would then put in place of the newer one)
+                $pageText = try { Get-Text ($Page -f $release) } catch { $null }
+                if ($null -eq $pageText -or $pageText -match $Link) { break }
+                Say "Release $release has no download on its page yet, so trying the one before it"
+                [void]$left.Remove($release)
+                $release = Select-Highest $left.ToArray()
+            }
+        }
         # (also the version to use when the download itself doesn't say, eg. Winamp's installer)
         $script:indexRelease = $release
         $Page = $Page -f $release
