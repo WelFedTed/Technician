@@ -1587,17 +1587,35 @@ function Test-AppFiles([object[]]$jobs, [switch]$Quiet) {
     return $true
 }
 
+# Checked today (see "Checked today" below): this app's check file, <the USB tool's _Data>\Checked\<its folder, from the
+# USB's root, and its -Name>.txt, holding "<date>|<current, updated or manual>". (Outside a USB tool, eg. a test folder:
+# in %LOCALAPPDATA%\USB-Tool\checked)
+function Get-CheckedPath {
+    $folder = [IO.Path]::GetFullPath($AppDir).TrimEnd('\')
+    $data = ''
+    $search = $folder
+    while ($search) {
+        if ((Split-Path -Leaf $search) -eq '_Data') { $data = $search; break }
+        if (Test-Path -LiteralPath (Join-Path $search '_Data\Apps')) { $data = Join-Path $search '_Data'; break }
+        $search = Split-Path -Parent $search
+    }
+    $dir = if ($data) { Join-Path $data 'Checked' } else { Join-Path $env:LOCALAPPDATA 'USB-Tool\checked' }
+    $base = if ($data) { Split-Path -Parent $data } else { '' }
+    $relative = if ($base -and $folder.StartsWith($base, [StringComparison]::OrdinalIgnoreCase)) { $folder.Substring($base.Length).TrimStart('\') } else { $folder }
+    Join-Path $dir (("$relative $Name" -replace '[\\/:*?"<>|]', '~') + '.txt')
+}
+function Set-Checked([string]$status) {
+    try {
+        $path = Get-CheckedPath
+        New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+        [IO.File]::WriteAllText($path, "$((Get-Date).ToString('yyyy-MM-dd'))|$status")
+    }
+    catch { }
+}
+function Clear-Checked { try { Remove-Item -LiteralPath (Get-CheckedPath) -Force -ErrorAction SilentlyContinue } catch { } }
+
 # older versions of this script named undated-version files vunknown_<date>.version;
 # rename them to v<date>.version and refresh the checksums that list the file name
-# The version file's date (when it was last written) records when this app was last checked: it's set whenever the app
-# is found up to date, as well as when it's updated (its contents stay the same, so checksums.sfv and the parity data,
-# which cover it, don't need redoing). Apps that can't be checked without downloading them skip that download when
-# they were already checked today
-function Set-CheckedToday {
-    $file = Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($file) { try { $file.LastWriteTime = Get-Date } catch { } }
-}
-
 function Repair-OldVersionName($file) {
     if ($file.Name -notlike 'vunknown_*') { return }
     $newName = $file.Name -replace '^vunknown_', 'v'
@@ -1628,6 +1646,8 @@ $script:reported = $false
 function Write-Report([string]$status, [hashtable]$more = @{}) {
     # (noted even when there's no report to write: it's how the finally block knows the update wasn't stopped)
     $script:reported = $true
+    # (and this app's check, for "checked today": a failure, or Defender blocking files, is tried again next time)
+    if (-not $CheckOnly) { if ($status -in @('current', 'updated', 'manual')) { Set-Checked $status } else { Clear-Checked } }
     if (-not $env:USB_TOOL_REPORT -or $CheckOnly) { return }
     try {
         $type = Split-Path -Leaf $AppDir
@@ -2008,6 +2028,32 @@ function Save-IsoVersion([string]$build, [string]$note) {
     [IO.File]::WriteAllText((Join-Path $AppDir $name), "saved=$note`r`nbuilt=$((Get-Date).ToString('yyyy-MM-dd'))")
 }
 
+# Checked today: every app's last check (its date, and whether it was up to date, updated, or left to be updated by
+# hand) is kept in the USB tool's _Data\Checked folder (one small file per app, kept apart from the app's own files so
+# its checksums aren't touched). An app already checked today is counted as it was then, without asking any website, so
+# a second run the same day is quick; Update-Tool.cmd /force (USB_TOOL_FORCE=1, as a person running update.cmd themself
+# can set too) checks every app again. A failure isn't kept, so it's tried again on the next run. Not skipped: an app
+# whose files have gone since, or one to be updated by hand whose disc has been saved here since.
+if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly) {
+    $checked = try { [IO.File]::ReadAllText((Get-CheckedPath)).Trim() } catch { '' }
+    if ($checked -match '^(\d{4}-\d{2}-\d{2})\|(current|updated|manual)$' -and $Matches[1] -eq (Get-Date).ToString('yyyy-MM-dd')) {
+        $last = $Matches[2]
+        if ($last -eq 'manual') {
+            if (-not (Get-SavedFiles)) {
+                Say "Still to be updated by hand (already checked today; Update-Tool.cmd /force checks it again)"
+                if ($Note) { Say $Note }
+                Write-Report 'manual'
+                exit 2
+            }
+        }
+        elseif (Get-ChildItem -LiteralPath $AppDir -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1) {
+            Say "Already up to date (already checked today; Update-Tool.cmd /force checks it again)"
+            Write-Report 'current'
+            exit 0
+        }
+    }
+}
+
 if ($Fido -or $RgAdguardNewest) {
     $saved = Get-SavedFiles
     $have = (Get-VersionFromName $script:oldVersionName).Version
@@ -2019,7 +2065,6 @@ if ($Fido -or $RgAdguardNewest) {
         Say "Microsoft's ISO: $name$(if ($build) { " (build $build)" })"
         $current = $saved -and (@($saved | Where-Object { $_.Name -eq $name }) -or -not $build -or ($have -match '^\d+(\.\d+)+$' -and [version]$have -ge [version]$build))
         if ($current) {
-            Set-CheckedToday
             Say "Already up to date ($(@($saved)[0].Name)$(if ($have) { ", build $have" }))"
             Write-Report 'current'
             exit 0
@@ -2283,7 +2328,6 @@ try {
             Add-DataFolder $jobs
             Repair-OldVersionName $versionFile
             Repair-Checksums
-            Set-CheckedToday
             Say "Already up to date"
             Write-Report 'current'
             exit 0
@@ -2298,34 +2342,7 @@ try {
             Add-DataFolder $jobs
             Repair-OldVersionName $versionFile
             Repair-Checksums
-            Set-CheckedToday
             Say "Already up to date"
-            Write-Report 'current'
-            exit 0
-        }
-    }
-
-    # Some apps can't be checked without downloading them: a fixed link whose server gives no ETag, date or size, a link
-    # that changes on every visit only in its query (eg. a key, like ReNamer's), a link that couldn't be found (so it's
-    # got from MajorGeeks), or a copied site. Those are downloaded on every run to see whether they changed, so one
-    # that was already checked today (its version file's date, see Set-CheckedToday) counts as up to date, unless
-    # something says it has changed (eg. a new link, or a server stamp that's different from last time's)
-    # (not when forced: Update-Tool.cmd /force sets USB_TOOL_FORCE=1, as can a person running update.cmd themself)
-    if ($env:USB_TOOL_FORCE -ne '1' -and $oldRecord -and $versionFile -and $versionFile.LastWriteTime.Date -eq (Get-Date).Date) {
-        $oldLinks = @($oldLines | Where-Object { $_ -like 'link=*' } | ForEach-Object { ($_.Substring(5) -split '\?')[0] })
-        $changed = @($jobs | Where-Object {
-            ($stamped -and $_.Stamp -and -not (Test-SameStamp $_.Stamp $oldRecord)) -or
-            (-not $stamped -and -not $_.IsSite -and $_.Link -and $oldLines -cnotcontains "link=$($_.Link)" -and $oldLinks -cnotcontains ($_.Link -split '\?')[0])
-        })
-        if ($wingetKey -and $oldLines -cnotcontains $wingetKey) { $changed += 'winget' }
-        $unknown = @($jobs | Where-Object {
-            $_.IsSite -or ($stamped -and -not $_.Stamp) -or (-not $stamped -and -not $_.Link) -or
-            (-not $stamped -and $_.Link -and $oldLines -cnotcontains "link=$($_.Link)" -and $oldLinks -ccontains ($_.Link -split '\?')[0])
-        })
-        if (-not $changed -and $unknown -and (Test-AppFiles $jobs -Quiet)) {
-            Add-DataFolder $jobs
-            Repair-Checksums
-            Say "Already up to date (it can't be checked without downloading it, and it was already checked today)"
             Write-Report 'current'
             exit 0
         }
@@ -2418,7 +2435,6 @@ try {
         Add-DataFolder $jobs
         Repair-OldVersionName $versionFile
         Repair-Checksums
-        Set-CheckedToday
         Say "Already up to date"
         Write-Report 'current'
         exit 0

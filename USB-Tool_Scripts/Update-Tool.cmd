@@ -32,8 +32,8 @@ rem ----------------------------------------------------------------------------
 	rem      where it stopped and which apps weren't tried: a batch file can't run anything once it's stopped,
 	rem      so a hidden watcher makes it once the run lets go of running.lock in the run's folder
 	rem Usage: Update-Tool.cmd [/scripts ^| /apps] [/force]   (no argument = update both)
-	rem   /force (or -force): apps that can't be checked without downloading them are downloaded again even if
-	rem   they were already checked today (normally a same-day run counts them as up to date)
+	rem   /force (or -force): every app is checked again, even if it was already checked today (normally a second run
+	rem   the same day counts each app as it was then, without asking any website, so it's quick)
 	rem Files on the drive that aren't in the repo (eg. the apps themselves) are never deleted
 	rem Scripts on the drive are overwritten with the repo version, so make local changes in the repo
 	rem .gitkeep files (which only make git keep otherwise-empty folders) are not copied to the drive
