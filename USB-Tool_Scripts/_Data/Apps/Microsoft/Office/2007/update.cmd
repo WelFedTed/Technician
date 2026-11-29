@@ -1,6 +1,6 @@
 @echo off
 
-title Updating Microsoft Office
+title Updating Microsoft Office 2007
 
 rem Updates this app with the shared helper _Data\Apps\_Update-App.ps1 (see that file for the options)
 rem Run it on its own, or let Update-Tool.cmd run it for every app
@@ -11,15 +11,13 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
-rem Installer
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" -MoveFrom "%~dp0." ^
-    -Name "Microsoft Office" ^
-    -Manual ^
-    -Note "Get Office installers with the Windows and Office ISO Download Tool in this USB tool."
+rem Installer (saved by hand, once: Office 2007's support ended in October 2017, and Microsoft no longer offers it.
+rem install.cmd starts setup.exe, or mounts an .img / .iso of the CD and starts the setup.exe on it)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
+    -Name "Microsoft Office 2007" ^
+    -Manual -NoUpdates ^
+    -Note "Microsoft no longer offers Office 2007. Copy its CD into Installer\x86 (setup.exe and the folders next to it), or put an .iso of the CD there. Its product key is on the CD's case or the PC's sticker."
 call :result
-
-rem run.cmd from the old layout (this app has no portable version, so it has install.cmd or cli.cmd instead)
-if exist "%~dp0run.cmd" del "%~dp0run.cmd"
 
 if /i not "%~1" == "/nopause" pause
 exit /b %result%

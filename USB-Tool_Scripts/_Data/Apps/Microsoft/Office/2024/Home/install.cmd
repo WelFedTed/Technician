@@ -1,9 +1,9 @@
 @echo off
 setlocal enableextensions disabledelayedexpansion
 
-title Install Microsoft Office
+title Install Microsoft Office Home 2024
 
-set "application=*.exe"
+set "application=setup.exe;*.img;*.iso;*.exe"
 set "arguments="
 set "folder=Installer"
 
@@ -12,6 +12,8 @@ set "runHere=0"
 set "openAfter="
 set "openPrompt=0"
 set "runAtStart=0"
+set "web="
+set "webArguments="
 
 
 rem Notes
@@ -34,12 +36,17 @@ rem ----------------------------------------------------------------------------
 		rem openAfter: a folder to open in Explorer after starting the application (optional)
 		rem openPrompt: 1 to open a command prompt in the application's folder, with it on the PATH (cli.cmd)
 		rem runAtStart: with openPrompt, 1 to run the application (with arguments) as the prompt opens
+		rem web: for tools with an "irm <address> | iex" command (eg. MAS's irm https://get.activated.win | iex),
+			rem that address: with internet, the latest version is run straight from it (see _Data\Apps\_Run-Web.ps1),
+			rem and the copy on the USB only when that doesn't work (no internet, or Windows blocks it)
+		rem webArguments: anything to pass to the web version (eg. "-UseMSI")
 		rem Arguments given to this script are passed to the application (with openPrompt, they're run in
 		rem the prompt, eg. "cli.cmd -s" runs "iperf3.exe -s")
 	rem Build folders, inside the Installer / Portable / CLI folder:
 		rem x64 / x86 / ARM64: one build each; x86 also holds installers and scripts that run anywhere
+		rem Any: one build that runs on every kind of Windows, whatever the processor (eg. a web page)
 		rem x86_x64 / x86_x64_ARM64: one download holding several builds that share files, named eg.
-			rem myApp.exe + myApp64.exe, myApp.x86.exe + myApp.x64.exe, or myApp_x32.exe + myApp_x64.exe + myApp_arm64.exe,
+			rem myApp.exe + myApp64.exe, myApp32.exe + myApp64.exe + myAppA64.exe, myApp.x86.exe + myApp.x64.exe, or myApp_x32.exe + myApp_x64.exe + myApp_arm64.exe,
 			rem or with each build in an x64 / ARM64 subfolder (eg. 7-Zip Extra's x64\7za.exe)
 			rem so set application to the plain name (myApp.exe) and the right build is picked automatically
 	rem Delayed Expansion is off: it would remove any ! from the paths used here (eg. a USB tool in D:\Tools!\),
@@ -80,6 +87,34 @@ rem ----------------------------------------------------------------------------
 	:skipCheckElevated
 
 
+rem Run From The Web
+rem ----------------------------------------------------------------------------------------------------
+	if not defined web goto skipWeb
+
+	rem _Run-Web.ps1 is in _Data\Apps, one or two folders up (two for apps in a group, eg. Microsoft\PowerShell)
+	set "webRunner="
+	for %%D in ("%~dp0.." "%~dp0..\..") do if not defined webRunner if exist "%%~fD\_Run-Web.ps1" set "webRunner=%%~fD\_Run-Web.ps1"
+	if not defined webRunner goto skipWeb
+
+	if not "%~1" == "" set "webArguments=%*"
+	rem (the arguments go to _Run-Web.ps1 in a variable: in -Arguments "...", quotes in them would end its quotes)
+	set "USB_TOOL_WEB_ARGUMENTS=%webArguments%"
+	powershell -NoProfile -ExecutionPolicy Bypass -File "%webRunner%" -Web "%web%"
+	rem 10: it couldn't be run from the web, so run the copy on the USB below
+	if not errorlevel 10 goto webDone
+	if errorlevel 11 goto webDone
+	echo Running the copy on the USB instead...
+	echo:
+	goto skipWeb
+
+	:webDone
+	echo:
+	pause
+	exit /b
+
+	:skipWeb
+
+
 rem Find Application
 rem ----------------------------------------------------------------------------------------------------
 	set "base=%~dp0%folder%"
@@ -111,6 +146,7 @@ rem ----------------------------------------------------------------------------
 	if "%arch%" == "ARM64" call :find64
 	if "%arch%" == "x64" call :find64
 	call :find86
+	call :findIn "Any\%A%"
 	if not "%arch%" == "x86" call :findIn "%N%_x64%E%" "%N%64%E%"
 	call :findIn "%N%_x86%E%" "%N%_x32%E%" "%A%"
 	goto nextName
@@ -129,6 +165,29 @@ rem ----------------------------------------------------------------------------
 	)
 
 
+rem Open Disc Image
+rem ----------------------------------------------------------------------------------------------------
+	rem Office often comes as a disc image (.img or .iso, eg. Microsoft's offline installer Home2024Retail.img, or a
+	rem copy of an Office CD): it's mounted as a drive, as Explorer's Mount does, and the setup.exe on it is started
+	rem (the image stays mounted while Office installs; eject its drive in Explorer afterwards)
+	for %%F in ("%found%") do set "foundType=%%~xF"
+	rem (its name is echoed from a for: a path with & in it, eg. Home & Business, would end "echo %found%")
+	if /i not "%foundType%" == ".img" if /i not "%foundType%" == ".iso" goto skipImage
+	for %%F in ("%found%") do echo Mounting %%~nxF...
+	rem (the path reaches PowerShell in a variable, so spaces, ' & ( ! in it are kept; its exit code: 0 = setup.exe
+	rem  started, 2 = mounted but there's no setup.exe on it (its drive is opened instead), 1 = couldn't mount it)
+	set "imagePath=%found%"
+	powershell -NoProfile -Command "try { $image = Get-DiskImage -ImagePath $env:imagePath -ErrorAction Stop; if (-not $image.Attached) { $image = Mount-DiskImage -ImagePath $env:imagePath -PassThru -ErrorAction Stop }; $letter = ''; for ($i = 0; $i -lt 20 -and -not $letter; $i++) { $letter = ($image | Get-Volume -ErrorAction SilentlyContinue).DriveLetter; if (-not $letter) { Start-Sleep -Milliseconds 500 } }; if (-not $letter) { exit 1 }; $drive = [string]$letter + ':\'; $setup = Join-Path $drive 'setup.exe'; if (-not (Test-Path -LiteralPath $setup)) { Write-Host ('There is no setup.exe on it, so its drive ' + $drive + ' is opened instead.'); Start-Process explorer.exe $drive; exit 2 }; Write-Host ('Mounted as ' + $drive + ', starting setup.exe...'); Start-Process -FilePath $setup -WorkingDirectory $drive; exit 0 } catch { exit 1 }"
+	if not errorlevel 1 exit /b
+	if errorlevel 2 exit /b
+	rem (eg. on Windows 7, which can't mount images itself, or when the UAC prompt for setup.exe was declined)
+	echo Couldn't mount it and start setup.exe, so it's opened with Windows instead ^(run setup.exe from the drive it opens^)...
+	start "" "%found%"
+	exit /b
+
+	:skipImage
+
+
 rem Run Application/Script
 rem ----------------------------------------------------------------------------------------------------
 	rem if you need extra functionality add it to the script below or replace with with your own code
@@ -138,6 +197,10 @@ rem ----------------------------------------------------------------------------
 	)
 	set "runDir=%runDir:~0,-1%"
 	cd /d "%runDir%"
+
+	rem the Office Deployment Tool (for volume editions, eg. Office LTSC 2024) is a setup.exe that installs what its
+	rem configuration.xml says, so when there's one next to setup.exe it's used (unless other arguments are given)
+	if /i "%runFile%" == "setup.exe" if exist "configuration.xml" if not defined arguments set "arguments=/configure configuration.xml"
 
 	if "%openPrompt%" == "1" goto openPrompt
 
