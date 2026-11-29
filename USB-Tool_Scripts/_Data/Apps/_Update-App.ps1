@@ -1629,17 +1629,37 @@ $script:oldVersionName = "$((Get-ChildItem -LiteralPath $AppDir -Filter '*.versi
 #     app), or it's reported as failed: a damaged copy, or not the app. A disc copied as files can't be checked like this
 #   -VersionFromImage: the version inside the disc image (see Get-ImageVersion), or of a copied disc's setup.exe,
 #     names the version file (eg. v14.0.4763.1000_2010-04-01.version), dated by that file's own date
-# -RgAdguard "<file id>,..." (with -Manual -NoUpdates): when nothing's been saved yet, each file is got from
+# -RgAdguard "<choice>,<choice>,..." (with -Manual -NoUpdates): when nothing's been saved yet, the app is got from
 # files.rg-adguard.net's free download, as its "Download file using a script" button does, but without that script's own
-# tools: rg-adguard's list of links for the file (/dl/free/<id>) gives a 7-Zip archive of it on dl.rg-adguard.net and
-# the archive's SHA-1. The archive is downloaded with aria2 (the downloader rg-adguard's script uses, from aria2's own
-# GitHub releases; dl.rg-adguard.net only serves files to it), checked against that SHA-1 and unpacked into -Into
-# (default x86), and the file in it is then checked against -Hash like a copy saved by hand. Only files rg-adguard
-# serves whole are listed in update.cmd: some of its files are patches of another file, which its script rebuilds with
-# tools of its own. Its free downloads are slow and one connection at a time, so only one app downloads from it at
-# once (the others wait their turn). Returns the names of the files saved
+# tools. Each choice is a file id there (or several joined with +, eg. a 2-disc set), the best first: the copy to get.
+# rg-adguard's list for a file (/file/<id>/list) says what it's made from: just itself when it's served whole, or for a
+# patch (a SmartVersion .svf, a few MB instead of a whole disc), the disc(s) it rebuilds the file from. A choice whose
+# discs are already on this USB (eg. Office 2003 Standard's volume disc is a patch of Professional Enterprise's, so
+# with that one saved, Standard's is only its patch) is taken first; otherwise the first choice, with any disc it's
+# built from downloaded too, just to rebuild it (only the app's own copy is kept). The discs are found by name, in the
+# app's group folder (eg. Microsoft\Office\2003, for Office 2003 Standard).
+# Each download is a 7-Zip archive on dl.rg-adguard.net, listed with its SHA-1 (/dl/free/<id>): it's downloaded with aria2
+# (the downloader rg-adguard's script uses, from aria2's own GitHub releases; dl.rg-adguard.net only serves files to it),
+# checked against that SHA-1 and unpacked; a patch is applied with SmartVersion's smv.exe (from its maker's own site,
+# smartversion.com, signed by him), and the file made is then checked against -Hash like a copy saved by hand. Its free
+# downloads are slow and one connection at a time, so only one app downloads from it at once (the others wait their
+# turn, and choose after waiting, so they see the discs saved meanwhile). Returns the names of the files saved
+function Get-RgAdguardParts([string]$id) {
+    $text = ((& $curl -sL --fail --retry 2 --connect-timeout 20 -A $userAgent "https://files.rg-adguard.net/file/$id/list" 2>$null) -join "`n") -replace "`r", ''
+    if ($LASTEXITCODE -ne 0) { throw "Couldn't get rg-adguard's list for file $id" }
+    # <id>|<name>|<size>, a line each
+    $parts = @($text -split "`n" | Where-Object { $_ -match '^[0-9a-fA-F-]{36}\|' } | ForEach-Object { $p = $_ -split '\|'; [pscustomobject]@{ Id = $p[0].Trim().ToLower(); Name = $p[1].Trim() } })
+    if (-not ($parts | Where-Object { $_.Id -eq $id.ToLower() })) { throw "rg-adguard's list for file $id doesn't include it" }
+    return $parts
+}
+# a disc already on this USB, by its name, in this app's group folder (one up from the app's own folder)
+function Find-LocalDisc([string]$name) {
+    $group = Split-Path -Parent (Split-Path -Parent $AppDir)
+    Get-ChildItem -LiteralPath $group -Recurse -File -Filter $name -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -eq $name -and $_.Length -gt 0 -and -not $_.FullName.StartsWith($AppDir, [StringComparison]::OrdinalIgnoreCase) } |
+        Select-Object -First 1
+}
 function Save-FromRgAdguard {
-    $ids = @($RgAdguard -split '[,;\s]+' | Where-Object { $_ })
     $folder = Join-Path $AppDir $(if ($Into) { $Into } else { 'x86' })
     if (-not [Environment]::Is64BitOperatingSystem) { throw "aria2's Windows build (for rg-adguard's downloads) needs 64-bit Windows" }
     $aria2 = Get-Tool 'aria2c.exe' 'https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip' -Zipped
@@ -1653,22 +1673,81 @@ function Save-FromRgAdguard {
             try { [void]$mutex.WaitOne() } catch [Threading.AbandonedMutexException] { }
             $owned = $true
         }
-        foreach ($id in $ids) {
-            $list = ((& $curl -sL --fail --retry 2 --connect-timeout 20 -A $userAgent "https://files.rg-adguard.net/dl/free/$id" 2>$null) -join "`n") -replace "`r", ''
-            if ($LASTEXITCODE -ne 0) { throw "Couldn't get rg-adguard's download link for file $id" }
+        # which choice: one whose discs are all on this USB already, else the first
+        $plans = foreach ($choice in @($RgAdguard -split '[,;\s]+' | Where-Object { $_ })) {
+            $files = foreach ($id in @($choice -split '\+' | Where-Object { $_ })) {
+                $parts = @(Get-RgAdguardParts $id)
+                $bases = @(foreach ($b in @($parts | Where-Object { $_.Id -ne $id.ToLower() })) {
+                    [pscustomobject]@{ Id = $b.Id; Name = $b.Name; Local = (Find-LocalDisc $b.Name) }
+                })
+                [pscustomobject]@{ Id = $id.ToLower(); Name = ($parts | Where-Object { $_.Id -eq $id.ToLower() }).Name; Bases = $bases }
+            }
+            [pscustomobject]@{ Files = @($files); Ready = -not @($files | ForEach-Object { $_.Bases } | Where-Object { -not $_.Local }) -and @($files | ForEach-Object { $_.Bases }) }
+        }
+        $plan = @($plans | Where-Object { $_.Ready }) + @($plans) | Select-Object -First 1
+        if (-not $plan) { throw 'update.cmd lists no rg-adguard file to get' }
+        $smv = $null
+        foreach ($file in $plan.Files) {
+            $links = ((& $curl -sL --fail --retry 2 --connect-timeout 20 -A $userAgent "https://files.rg-adguard.net/dl/free/$($file.Id)" 2>$null) -join "`n") -replace "`r", ''
+            if ($LASTEXITCODE -ne 0) { throw "Couldn't get rg-adguard's download links for $($file.Name)" }
             # <link>, then indented lines, one of them checksum=sha-1=<sha1>
-            $m = [regex]::Match($list, "(?m)^(https://dl\.rg-adguard\.net/files/$([regex]::Escape($id))\.7z\S*)[ \t]*\n(?:[ \t]+\S[^\n]*\n)*?[ \t]+checksum=sha-1=([0-9a-fA-F]{40})")
-            if (-not $m.Success) { throw "rg-adguard's list of links has no download for file $id" }
+            function Get-Link([string]$id) {
+                $m = [regex]::Match($links, "(?m)^(https://dl\.rg-adguard\.net/files/$([regex]::Escape($id))\.7z\S*)[ \t]*\n(?:[ \t]+\S[^\n]*\n)*?[ \t]+checksum=sha-1=([0-9a-fA-F]{40})", 'IgnoreCase')
+                if (-not $m.Success) { throw "rg-adguard's download links have none for file $id" }
+                [pscustomobject]@{ Url = $m.Groups[1].Value; Sha1 = $m.Groups[2].Value }
+            }
             $staging = New-StagingPath 'rg-adguard'
             New-Item -ItemType Directory -Path $staging | Out-Null
             try {
-                Say "Downloading file $id from rg-adguard (its free download: one connection, so it can be slow)..."
-                & $aria2 --async-dns=false --disable-ipv6 -x1 -s1 -j1 --file-allocation=none --summary-interval=0 --console-log-level=warn "--checksum=sha-1=$($m.Groups[2].Value)" -d $staging -o 'download.7z' $m.Groups[1].Value
-                if ($LASTEXITCODE -ne 0) { throw "aria2 couldn't download it, or it wasn't the file rg-adguard listed (exit code $LASTEXITCODE)" }
-                $unpacked = Join-Path $staging 'unpacked'
-                Expand-ToStaging (Join-Path $staging 'download.7z') '7z' $unpacked ''
+                # downloads one of the file's 7-Zip archives and unpacks it into $into
+                $get = {
+                    param([string]$id, [string]$what, [string]$into)
+                    $link = Get-Link $id
+                    Say "Downloading $what from rg-adguard (its free download: one connection, so it can be slow)..."
+                    $archive = Join-Path $staging "$id.7z"
+                    & $aria2 --async-dns=false --disable-ipv6 -x1 -s1 -j1 --file-allocation=none --summary-interval=0 --console-log-level=warn "--checksum=sha-1=$($link.Sha1)" -d $staging -o "$id.7z" $link.Url
+                    if ($LASTEXITCODE -ne 0) { throw "aria2 couldn't download $what, or it wasn't the file rg-adguard listed (exit code $LASTEXITCODE)" }
+                    Expand-ToStaging $archive '7z' $into '' | Out-Null
+                    Remove-Item -LiteralPath $archive -Force
+                }
+                $made = Join-Path $staging 'made'
+                if (-not $file.Bases) {
+                    & $get $file.Id $file.Name $made
+                }
+                else {
+                    # a patch: the discs it's made from (from this USB when they're on it), then the patch, applied with smv
+                    $baseDir = Join-Path $staging 'base'
+                    New-Item -ItemType Directory -Path $baseDir | Out-Null
+                    foreach ($b in $file.Bases) {
+                        $target = Join-Path $baseDir $b.Name
+                        if ($b.Local) {
+                            Say "Making $($file.Name) from $($b.Name), already on this USB ($($b.Local.Directory.Parent.Parent.Name)), and its patch"
+                            # (a hard link, so a multi-GB disc isn't copied; a copy on a drive without them, eg. exFAT)
+                            try { New-Item -ItemType HardLink -Path $target -Target $b.Local.FullName -ErrorAction Stop | Out-Null }
+                            catch { Copy-Item -LiteralPath $b.Local.FullName -Destination $target }
+                        }
+                        else {
+                            & $get $b.Id "$($b.Name) (to make $($file.Name) from)" (Join-Path $staging "unpacked-$($b.Id)")
+                            $got = Get-ChildItem -LiteralPath (Join-Path $staging "unpacked-$($b.Id)") -Recurse -File | Where-Object { $_.Name -eq $b.Name } | Select-Object -First 1
+                            if (-not $got) { throw "rg-adguard's download of $($b.Name) didn't contain it" }
+                            Move-Item -LiteralPath $got.FullName -Destination $target
+                        }
+                    }
+                    $patchDir = Join-Path $staging 'patch'
+                    & $get $file.Id "the patch for $($file.Name)" $patchDir
+                    $svf = Get-ChildItem -LiteralPath $patchDir -Recurse -File -Filter '*.svf' | Select-Object -First 1
+                    if (-not $svf) { throw "rg-adguard's patch for $($file.Name) has no .svf in it" }
+                    if (-not $smv) { $smv = Get-Tool 'smv.exe' 'https://www.smartversion.com/smartvs400_x64.zip' -Zipped }
+                    New-Item -ItemType Directory -Path $made | Out-Null
+                    Say "Applying the patch with SmartVersion (smv.exe)..."
+                    Push-Location -LiteralPath $made
+                    try { & $smv x $svf.FullName -br $baseDir -o | ForEach-Object { Say $_ } }
+                    finally { Pop-Location }
+                    # (smv's exit code isn't reliable: what it made is checked by name here, and by its SHA-256 after)
+                    if (-not (Get-ChildItem -LiteralPath $made -Recurse -File | Where-Object { $_.Name -eq $file.Name })) { throw "SmartVersion didn't make $($file.Name) from its patch" }
+                }
                 New-Item -ItemType Directory -Path $folder -Force | Out-Null
-                foreach ($f in Get-ChildItem -LiteralPath $unpacked -File -Recurse) {
+                foreach ($f in Get-ChildItem -LiteralPath $made -File -Recurse) {
                     Move-Item -LiteralPath $f.FullName -Destination (Join-Path $folder $f.Name) -Force
                     $savedNames += $f.Name
                     Say "Saved $($f.Name)"

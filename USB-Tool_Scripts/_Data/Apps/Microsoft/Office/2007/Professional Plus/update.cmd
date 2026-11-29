@@ -20,10 +20,11 @@ rem   en_office_professional_plus_2007_cd_X12-38663.iso (517816320 bytes): https
 rem   en_office_professional_plus_2007_united_states_x86_cd_481425.iso (538380288 bytes): https://files.rg-adguard.net/file/85f2543e-0c83-18d0-2c9c-31a6f8f8429e
 rem   SW_CD_Office_Professional_Plus_2007_W32_English_-2_1_PA_BP_MLF_X16-19797.ISO (531838976 bytes): https://files.rg-adguard.net/file/8595be57-2a81-3133-f678-4d4119f1b26d
 rem   SW_CD_Office_Professional_Plus_2007_W32_English_1_PA_BP_MLF_X12-38663.EXE (468230432 bytes): https://files.rg-adguard.net/file/8eb1724c-d3cc-2243-49bf-90c928584eff
-rem -RgAdguard: when nothing's been saved here,
-rem SW_CD_Office_Professional_Plus_2007_W32_English_-2_1_PA_BP_MLF_X16-19797.ISO is downloaded from rg-adguard's free
-rem download (one it serves whole, not as a patch of another file), then checked against the hashes above. It's slow
-rem (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first:
+rem SW_CD_Office_Professional_Plus_2007_W32_English_-2_1_PA_BP_MLF_X16-19797.ISO (served whole). Patches are applied
+rem with SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a
+rem time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional Plus 2007" ^
     -Manual -NoUpdates -VersionFromImage ^

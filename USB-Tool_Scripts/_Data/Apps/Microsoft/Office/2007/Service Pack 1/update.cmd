@@ -18,10 +18,11 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_suite_2007_service_pack_1_x86_cd_x13-87877.iso (536934400 bytes): https://files.rg-adguard.net/file/acd540d1-7af9-323a-9aa1-0b3e66ff94c7
 rem   SW_CD_NTRL_Office_Pro_2007SP1_W32_English_X13-87877.EXE (533579792 bytes): https://files.rg-adguard.net/file/689657a8-c447-008f-d643-14fdb3a0edc2
-rem -RgAdguard: when nothing's been saved here, en_office_suite_2007_service_pack_1_x86_cd_x13-87877.iso is downloaded
-rem from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the
-rem hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left
-rem to be saved by hand.
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first: en_office_suite_2007_service_pack_1_x86_cd_x13-87877.iso
+rem (served whole). Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes
+rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
+rem saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office 2007 Service Pack 1" ^
     -Manual -NoUpdates -VersionFromImage ^

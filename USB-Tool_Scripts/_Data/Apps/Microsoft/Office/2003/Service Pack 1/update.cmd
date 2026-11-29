@@ -18,9 +18,10 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   office2003sp1-kb842532-fullfile-enu.exe (75678752 bytes): https://files.rg-adguard.net/file/2184e90f-f820-79df-c426-a70ee3de3b30
 rem   en_office_2003_sp1.iso (145430528 bytes): https://files.rg-adguard.net/file/6e3473ea-fbae-c0bb-77c6-87d9f96dbe83
-rem -RgAdguard: when nothing's been saved here, office2003sp1-kb842532-fullfile-enu.exe is downloaded from rg-adguard's
-rem free download (one it serves whole, not as a patch of another file), then checked against the hashes above. It's
-rem slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first: office2003sp1-kb842532-fullfile-enu.exe (served whole).
+rem Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one
+rem connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office 2003 Service Pack 1" ^
     -Manual -NoUpdates -VersionFromImage ^

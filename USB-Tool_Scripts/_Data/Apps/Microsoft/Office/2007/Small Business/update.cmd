@@ -19,10 +19,11 @@ rem must be one of these (a disc copied as files can't be checked):
 rem   Office_SB_2007_English_x32.exe (379284968 bytes): https://files.rg-adguard.net/file/ad680f20-17c0-6a2f-24d4-3d8d24bd2ab1
 rem   SW_CD_Office_Small_Business_2007_W32_English_-2_1_PA_BP_MLF_X16-19675.ISO (429930496 bytes): https://files.rg-adguard.net/file/db621c09-21f1-cf93-a305-da66a4ebe431
 rem   SW_CD_Office_Small_Business_2007_W32_English_1_PA_BP_MLF_X12-19200.EXE (371609888 bytes): https://files.rg-adguard.net/file/c51847bd-ece2-a2f9-35bd-3036d841553e
-rem -RgAdguard: when nothing's been saved here,
-rem SW_CD_Office_Small_Business_2007_W32_English_-2_1_PA_BP_MLF_X16-19675.ISO is downloaded from rg-adguard's free
-rem download (one it serves whole, not as a patch of another file), then checked against the hashes above. It's slow
-rem (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first:
+rem SW_CD_Office_Small_Business_2007_W32_English_-2_1_PA_BP_MLF_X16-19675.ISO (served whole). Patches are applied with
+rem SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a time,
+rem and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Small Business 2007" ^
     -Manual -NoUpdates -VersionFromImage ^

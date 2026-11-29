@@ -17,8 +17,9 @@ rem install.cmd starts it)
 rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_2007_microsoft_office_suite_service_pack_2_x86.exe (304293008 bytes): https://files.rg-adguard.net/file/dc7d0bff-e4e4-2843-fb7e-c1cdfe1984c5
-rem -RgAdguard: when nothing's been saved here, en_2007_microsoft_office_suite_service_pack_2_x86.exe is downloaded from
-rem rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the hashes
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first: en_2007_microsoft_office_suite_service_pack_2_x86.exe
+rem (served whole). Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes
 rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
 rem saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^

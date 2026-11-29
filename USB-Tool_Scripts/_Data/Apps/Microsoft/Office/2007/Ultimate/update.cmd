@@ -18,10 +18,11 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_ultimate_2007_dvd_x12-22244.iso (558557184 bytes): https://files.rg-adguard.net/file/ea149be7-cdeb-a5a5-6877-998680660953
 rem   en_office_ultimate_2007_united_states_x86_dvd_480625.iso (579127296 bytes): https://files.rg-adguard.net/file/15870d84-6fd0-416c-f109-d352c2a929ec
-rem -RgAdguard: when nothing's been saved here, en_office_ultimate_2007_united_states_x86_dvd_480625.iso is downloaded
-rem from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the
-rem hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left
-rem to be saved by hand.
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first: en_office_ultimate_2007_united_states_x86_dvd_480625.iso
+rem (served whole). Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes
+rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
+rem saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Ultimate 2007" ^
     -Manual -NoUpdates -VersionFromImage ^

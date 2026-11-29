@@ -17,7 +17,7 @@ rem again when it has. -Hash is its SHA-256 as files.rg-adguard.net lists it, so
 rem used; if Microsoft replaces the image, the update fails until the new image's hash is put here. -VersionFromImage
 rem reads its build from inside it (eg. 16.0.17928.20148). -KnownVersion is the build rg-adguard lists that hash under,
 rem for when it can't be read (eg. on a PC that can't mount images). It's too big for a FAT32 USB (4 GB a file at most),
-rem so the USB needs NTFS or exFAT. Office 2021's support ends in October 2026. Office updates itself once it's
+rem so the USB needs NTFS or exFAT. Office 2021's support ended in October 2026. Office updates itself once it's
 rem installed. It's activated with its product key or the Microsoft account it was bought with. install.cmd mounts the
 rem .img and starts the setup.exe on it)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^

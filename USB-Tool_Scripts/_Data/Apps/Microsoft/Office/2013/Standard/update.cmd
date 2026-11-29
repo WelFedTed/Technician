@@ -21,10 +21,11 @@ rem   SW_DVD5_Office_2013_W32_English_MLF_X18-53902.ISO (640303104 bytes): https
 rem   SW_DVD5_Office_2013w_SP1_32-BIT_X64_English_MLF_X19-34823.ISO (1488080896 bytes): https://files.rg-adguard.net/file/790cd8ff-1e54-b298-9d1a-13ecb53f5b62
 rem   SW_DVD5_Office_2013w_SP1_64Bit_English_MLF_X19-34904.ISO (796663808 bytes): https://files.rg-adguard.net/file/1fda5f88-5ae8-aabd-4cce-8630fdce5e40
 rem   SW_DVD5_Office_2013w_SP1_W32_English_MLF_X19-34744.ISO (691171328 bytes): https://files.rg-adguard.net/file/d0a86508-e58f-ea7c-1faa-c9d6b8cfc59e
-rem -RgAdguard: when nothing's been saved here, SW_DVD5_Office_2013w_SP1_32-BIT_X64_English_MLF_X19-34823.ISO is
-rem downloaded from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked
-rem against the hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the
-rem app is left to be saved by hand.
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first:
+rem SW_DVD5_Office_2013w_SP1_32-BIT_X64_English_MLF_X19-34823.ISO (served whole). Patches are applied with
+rem SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a time,
+rem and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Standard 2013" ^
     -Manual -NoUpdates -VersionFromImage ^

@@ -16,9 +16,10 @@ rem XP's support ended in July 2011. Install it after Office XP, and any service
 rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_oxpsp2a.exe (51430288 bytes): https://files.rg-adguard.net/file/ecf3b2a4-65f2-d2ce-152c-ffc9bf0dbe75
-rem -RgAdguard: when nothing's been saved here, en_oxpsp2a.exe is downloaded from rg-adguard's free download (one it
-rem serves whole, not as a patch of another file), then checked against the hashes above. It's slow (one connection at a
-rem time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first: en_oxpsp2a.exe (served whole). Patches are applied with
+rem SmartVersion's smv.exe, and what's made is checked against the hashes above. It's slow (one connection at a time,
+rem and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office XP Service Pack 2" ^
     -Manual -NoUpdates -VersionFromImage ^

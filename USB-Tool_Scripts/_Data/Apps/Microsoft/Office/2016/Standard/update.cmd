@@ -19,10 +19,10 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   SW_DVD5_Office_2016_64Bit_English_MLF_X20-42479.ISO (851998720 bytes): https://files.rg-adguard.net/file/6d2cfe11-b46d-5709-1eba-95ad72d4e0f0
 rem   SW_DVD5_Office_2016_W32_English_MLF_X20-41370.ISO (733700096 bytes): https://files.rg-adguard.net/file/f9397094-5f6f-6510-66c6-818fb17ee4a3
-rem -RgAdguard: when nothing's been saved here, SW_DVD5_Office_2016_W32_English_MLF_X20-41370.ISO is downloaded from
-rem rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the hashes
-rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
-rem saved by hand.
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first: SW_DVD5_Office_2016_W32_English_MLF_X20-41370.ISO (served
+rem whole). Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes above. It's
+rem slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Standard 2016" ^
     -Manual -NoUpdates -VersionFromImage ^

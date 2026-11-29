@@ -17,10 +17,10 @@ rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it,
 rem must be one of these (a disc copied as files can't be checked):
 rem   en_office_xp_pro.iso (401426432 bytes): https://files.rg-adguard.net/file/52d12a62-1c7a-29ac-d979-95dd5f0fcb9e
 rem   en_office_xp_professional_cd_x10-29102.iso (331366400 bytes): https://files.rg-adguard.net/file/a3503421-b026-f824-403a-9718bbc84099
-rem -RgAdguard: when nothing's been saved here, en_office_xp_professional_cd_x10-29102.iso is downloaded from
-rem rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the hashes
-rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
-rem saved by hand.
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first: en_office_xp_professional_cd_x10-29102.iso (served
+rem whole). Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes above. It's
+rem slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Professional XP" ^
     -Manual -NoUpdates -VersionFromImage ^

@@ -17,10 +17,11 @@ rem on that)
 rem -Hash: the SHA-256s files.rg-adguard.net lists for the English copies of it, so a disc image or installer saved here
 rem must be one of these (a disc copied as files can't be checked):
 rem   SW_CD_Office_SB_Ed_2003_W32_English_-2_MLF_X10-41916.EXE (271844560 bytes): https://files.rg-adguard.net/file/85200186-ee20-8893-7159-da931652f188
-rem -RgAdguard: when nothing's been saved here, SW_CD_Office_SB_Ed_2003_W32_English_-2_MLF_X10-41916.EXE is downloaded
-rem from rg-adguard's free download (one it serves whole, not as a patch of another file), then checked against the
-rem hashes above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left
-rem to be saved by hand.
+rem -RgAdguard: when nothing's been saved here, it's got from rg-adguard's free download: one of these, the first that
+rem can be made from discs already on the USB, else the first: SW_CD_Office_SB_Ed_2003_W32_English_-2_MLF_X10-41916.EXE
+rem (served whole). Patches are applied with SmartVersion's smv.exe, and what's made is checked against the hashes
+rem above. It's slow (one connection at a time, and one app at a time), and if it doesn't work, the app is left to be
+rem saved by hand.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office Small Business 2003" ^
     -Manual -NoUpdates -VersionFromImage ^

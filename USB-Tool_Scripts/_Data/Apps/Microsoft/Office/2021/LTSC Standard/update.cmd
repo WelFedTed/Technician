@@ -15,7 +15,7 @@ rem Installer (the Office Deployment Tool, Microsoft's setup.exe for volume edit
 rem install.cmd runs it as setup.exe /configure configuration.xml, with the configuration.xml in this folder: it
 rem installs Office LTSC Standard 2021 (Standard2021Volume) in English (en-US), downloading it from Microsoft as it
 rem installs, so it needs the internet. It's activated with the organisation's volume key (MAK) or KMS. Office 2021's
-rem support ends in October 2026.)
+rem support ended in October 2026.)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Microsoft Office LTSC Standard 2021" ^
     -Url "https://officecdn.microsoft.com/pr/wsus/setup.exe" ^
