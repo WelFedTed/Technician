@@ -1780,36 +1780,47 @@ function Save-FromRgAdguard {
                     & $get $file.Id $file.Name $made
                 }
                 else {
-                    # a patch: the discs it's made from (from this USB when they're on it), then the patch, applied with smv
+                    # a patch: every disc in rg-adguard's list for it (the discs it's made from, taken from this USB when
+                    # they're on it), each downloaded as its 7-Zip archive; a disc that's itself a patch (a chain, eg. Windows 7
+                    # Enterprise from Professional VL from Ultimate) comes as its own .svf. The patches are applied with smv in
+                    # turn, each once the discs it needs are there, until the file itself is made
                     $baseDir = Join-Path $staging 'base'
                     New-Item -ItemType Directory -Path $baseDir | Out-Null
-                    foreach ($b in $file.Bases) {
+                    $patches = @()
+                    foreach ($b in @($file.Bases) + @([pscustomobject]@{ Id = $file.Id; Name = $file.Name; Local = $null })) {
                         $target = Join-Path $baseDir $b.Name
                         if ($b.Local) {
-                            Say "Making $($file.Name) from $($b.Name), already on this USB ($($b.Local.Directory.Parent.Parent.Name)), and its patch"
+                            Say "Making $($file.Name) from $($b.Name), already on this USB ($($b.Local.Directory.FullName.Substring((Split-Path -Parent (Split-Path -Parent $AppDir)).Length).TrimStart('\'))), and its patch"
                             # (a hard link, so a multi-GB disc isn't copied; a copy on a drive without them, eg. exFAT)
                             try { New-Item -ItemType HardLink -Path $target -Target $b.Local.FullName -ErrorAction Stop | Out-Null }
                             catch { Copy-Item -LiteralPath $b.Local.FullName -Destination $target }
+                            continue
                         }
-                        else {
-                            & $get $b.Id "$($b.Name) (to make $($file.Name) from)" (Join-Path $staging "unpacked-$($b.Id)")
-                            $got = Get-ChildItem -LiteralPath (Join-Path $staging "unpacked-$($b.Id)") -Recurse -File | Where-Object { $_.Name -eq $b.Name } | Select-Object -First 1
-                            if (-not $got) { throw "rg-adguard's download of $($b.Name) didn't contain it" }
-                            Move-Item -LiteralPath $got.FullName -Destination $target
-                        }
+                        $what = if ($b.Id -eq $file.Id) { "the patch for $($file.Name)" } else { "$($b.Name) (to make $($file.Name) from)" }
+                        $unpacked = Join-Path $staging "unpacked-$($b.Id)"
+                        & $get $b.Id $what $unpacked
+                        $got = Get-ChildItem -LiteralPath $unpacked -Recurse -File | Where-Object { $_.Name -eq $b.Name } | Select-Object -First 1
+                        if ($got) { Move-Item -LiteralPath $got.FullName -Destination $target; continue }
+                        $svf = Get-ChildItem -LiteralPath $unpacked -Recurse -File -Filter '*.svf' | Select-Object -First 1
+                        if (-not $svf) { throw "rg-adguard's download of $($b.Name) has neither it nor a patch (.svf) in it" }
+                        $patches += [pscustomobject]@{ Name = $b.Name; Svf = $svf.FullName }
                     }
-                    $patchDir = Join-Path $staging 'patch'
-                    & $get $file.Id "the patch for $($file.Name)" $patchDir
-                    $svf = Get-ChildItem -LiteralPath $patchDir -Recurse -File -Filter '*.svf' | Select-Object -First 1
-                    if (-not $svf) { throw "rg-adguard's patch for $($file.Name) has no .svf in it" }
                     if (-not $smv) { $smv = Get-Tool 'smv.exe' 'https://www.smartversion.com/smartvs400_x64.zip' -Zipped }
+                    while ($patches) {
+                        $left = @()
+                        foreach ($p in $patches) {
+                            Say "Making $($p.Name) with SmartVersion (smv.exe)..."
+                            Push-Location -LiteralPath $baseDir
+                            try { & $smv x $p.Svf -br $baseDir -o | ForEach-Object { Say $_ } }
+                            finally { Pop-Location }
+                            # (smv's exit code isn't reliable: what it made is checked by name here, and by its SHA-256 after)
+                            if (-not (Test-Path -LiteralPath (Join-Path $baseDir $p.Name))) { $left += $p }
+                        }
+                        if ($left.Count -eq $patches.Count) { throw "SmartVersion couldn't make $(($left | ForEach-Object { $_.Name }) -join ', ') from rg-adguard's patches" }
+                        $patches = $left
+                    }
                     New-Item -ItemType Directory -Path $made | Out-Null
-                    Say "Applying the patch with SmartVersion (smv.exe)..."
-                    Push-Location -LiteralPath $made
-                    try { & $smv x $svf.FullName -br $baseDir -o | ForEach-Object { Say $_ } }
-                    finally { Pop-Location }
-                    # (smv's exit code isn't reliable: what it made is checked by name here, and by its SHA-256 after)
-                    if (-not (Get-ChildItem -LiteralPath $made -Recurse -File | Where-Object { $_.Name -eq $file.Name })) { throw "SmartVersion didn't make $($file.Name) from its patch" }
+                    Move-Item -LiteralPath (Join-Path $baseDir $file.Name) -Destination (Join-Path $made $file.Name)
                 }
                 New-Item -ItemType Directory -Path $folder -Force | Out-Null
                 foreach ($f in Get-ChildItem -LiteralPath $made -File -Recurse) {
