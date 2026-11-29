@@ -37,7 +37,8 @@ rem ----------------------------------------------------------------------------
 	rem Files on the drive that aren't in the repo (eg. the apps themselves) are never deleted
 	rem Scripts on the drive are overwritten with the repo version, so make local changes in the repo
 	rem .gitkeep files (which only make git keep otherwise-empty folders) are not copied to the drive
-	rem Update-Tool.cmd updates itself last, because a running batch file can't safely be overwritten
+	rem Update-Tool.cmd checks for a newer version of itself first, on every run: when there is one, it replaces itself and
+	rem restarts as the new version (with the same options), so the rest of the run uses it
 
 
 rem Settings
@@ -74,19 +75,23 @@ rem ----------------------------------------------------------------------------
 	set "doScripts=1"
 	set "doApps=1"
 	set "force=0"
+	rem (/restarted is added by this script itself, when it has just replaced itself with a newer version and restarted)
+	set "restarted=0"
 	rem (in any order, eg. "/apps /force")
 	for %%A in (%*) do (
 		if /i "%%~A" == "/scripts" set "doApps=0"
 		if /i "%%~A" == "/apps" set "doScripts=0"
 		if /i "%%~A" == "/force" set "force=1"
 		if /i "%%~A" == "-force" set "force=1"
+		if /i "%%~A" == "/restarted" set "restarted=1"
 	)
 	rem (each app's update.cmd, and so _Update-App.ps1, gets it from here: 1 = ignore "already checked today")
 	set "USB_TOOL_FORCE=%force%"
 	if "%force%" == "1" echo /force: apps already checked today are checked again
 
 	set "scriptsResult=skipped"
-	set "selfUpdate=0"
+	rem (1: this run is the newer Update-Tool.cmd that replaced the old one at the start, for the report)
+	set "selfUpdate=%restarted%"
 	set /a appTotal=0
 	set /a appCount=0
 	set /a appSkipped=0
@@ -118,6 +123,32 @@ rem ----------------------------------------------------------------------------
 		exit /b 1
 	)
 	echo Connected
+
+	rem Update-Tool.cmd itself, first, on every run (it's never skipped as "already checked today"): when GitHub has a
+	rem newer one, it replaces this file and restarts as the new version, with the same options (eg. /apps /force), so
+	rem changes to it are used by this run. The restarted run has /restarted added, so it doesn't check again
+	rem (reset first: a restarted run gets the old run's variables too, as nothing ends them before it starts)
+	set "selfChanged=0"
+	set "selfNew="
+	if "%restarted%" == "1" (
+		echo Update-Tool.cmd was updated: this is the new version
+	) else (
+		call :checkSelf
+	)
+	rem (replaced and restarted here, in one block: cmd reads the whole block before running it, so overwriting this
+	rem file is safe, and running the new file without "call" hands this window over to it for good; a subroutine
+	rem couldn't do it, as cmd would carry on reading this file, by then the new one, from where it was)
+	if "!selfChanged!" == "1" (
+		copy /y "!selfNew!" "%~f0" >nul
+		if errorlevel 1 (
+			echo Couldn't replace Update-Tool.cmd ^(is the drive read-only?^), so carrying on with this one.
+		) else (
+			del "!selfNew!" 2>nul
+			echo:
+			"%~f0" %* /restarted
+		)
+	)
+	if defined selfNew if exist "!selfNew!" del "!selfNew!" 2>nul
 
 	rem a new folder for this run's details (and earlier runs' folders removed, unless they're still in use)
 	call :cleanRuns
@@ -259,9 +290,7 @@ rem ----------------------------------------------------------------------------
 	rem folders whose name only changed case: Windows sees them as the same folder, so just rename
 	call :renameCase "_Data\Apps" "RKill"
 
-	rem Update-Tool.cmd is replaced at the very end
-	fc /b "%src%\Update-Tool.cmd" "%~f0" >nul 2>&1
-	if errorlevel 1 set "selfUpdate=1"
+	rem (Update-Tool.cmd itself isn't copied here: it was checked, and replaced if need be, at the start)
 
 	echo:
 	echo Scripts updated
@@ -405,6 +434,41 @@ rem left there, as only its owner knows which app it belongs to.
 	echo move what's in "%~1\%~3" into the %~3 folder of the one it belongs to.
 	exit /b 0
 
+rem Update-Tool.cmd's newest version, from GitHub: sets selfChanged=1 and selfNew=<the downloaded file> when it differs
+rem from this one. It's fetched from the branch's newest commit (asked of GitHub's API, which allows 60 requests an hour
+rem without signing in), as GitHub's other addresses can serve a copy a few minutes older than a push; when the API
+rem doesn't answer, from the branch itself. GitHub serves it with the line endings git keeps (LF), so they're made
+rem Windows' (CRLF) first, as on the drive (cmd misreads LF-only batch files). If it can't be fetched, this one carries on
+:checkSelf
+	set "selfChanged=0"
+	set "selfNew=%TEMP%\USB-Tool-Update-Tool-%runId%.cmd"
+	set "selfSha="
+	echo Checking for a newer Update-Tool.cmd...
+	for /f "delims=" %%S in ('powershell -NoProfile -Command "try { (Invoke-RestMethod -UseBasicParsing -TimeoutSec 20 -Headers @{ 'User-Agent' = 'USB-Tool-Updater' } -Uri ('https://api.github.com/repos/' + $env:repo + '/commits/' + $env:branch)).sha } catch { }"') do set "selfSha=%%S"
+	set "selfUrl=https://raw.githubusercontent.com/%repo%/%branch%/USB-Tool_Scripts/Update-Tool.cmd"
+	if defined selfSha set "selfUrl=https://raw.githubusercontent.com/%repo%/!selfSha!/USB-Tool_Scripts/Update-Tool.cmd"
+	"%curl%" -L --fail -s -S --max-time 60 -o "!selfNew!" "!selfUrl!"
+	if errorlevel 1 (
+		echo Couldn't check whether Update-Tool.cmd is up to date ^(its download failed^), so carrying on with this one.
+		exit /b 0
+	)
+	rem (CRLF line endings, keeping every other byte as it is)
+	powershell -NoProfile -Command "$e = [Text.Encoding]::GetEncoding(28591); $t = [IO.File]::ReadAllText($env:selfNew, $e) -replace \"`r`n\", \"`n\" -replace \"`n\", \"`r`n\"; [IO.File]::WriteAllText($env:selfNew, $t, $e)"
+	rem (only a real Update-Tool.cmd, not eg. an error page)
+	findstr /b /l /c:"title USB Tool Updater" "!selfNew!" >nul 2>&1
+	if errorlevel 1 (
+		echo Couldn't check whether Update-Tool.cmd is up to date ^(GitHub didn't send it^), so carrying on with this one.
+		exit /b 0
+	)
+	fc /b "!selfNew!" "%~f0" >nul 2>&1
+	if errorlevel 1 (
+		set "selfChanged=1"
+		echo A newer Update-Tool.cmd is on GitHub: updating to it, then restarting...
+	) else (
+		echo Update-Tool.cmd is up to date
+	)
+	exit /b 0
+
 rem replaces the drive's v<date>.version file (in its root) with one for today, eg. v2026-11-14.version,
 rem as a record of when the drive was last updated
 :stampDrive
@@ -492,16 +556,6 @@ rem ----------------------------------------------------------------------------
 	set "reportFile="
 	if exist "%runDir%\report.txt" set /p reportFile=<"%runDir%\report.txt"
 	if defined reportFile if exist "!reportFile!" start "" "!reportFile!"
-
-	rem replace this script last; the whole block is read before it runs, so overwriting is safe here
-	if "%selfUpdate%" == "1" (
-		copy /y "%src%\Update-Tool.cmd" "%~f0" >nul
-		rmdir /s /q "%work%" 2>nul
-		echo Update-Tool.cmd was also updated.
-		echo End of script
-		pause
-		exit /b 0
-	)
 
 	if exist "%work%" rmdir /s /q "%work%"
 	echo End of script

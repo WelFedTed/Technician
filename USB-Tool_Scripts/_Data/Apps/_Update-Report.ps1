@@ -426,7 +426,7 @@ $scriptsText = switch ($Scripts) {
     'cancelled' { 'Stopped part-way through updating' }
     default { 'Skipped' }
 }
-if ($SelfUpdate -eq '1') { $scriptsText += $(if ($Cancelled) { '; the new Update-Tool.cmd wasn''t copied in, as that happens at the end' } else { '; Update-Tool.cmd updated itself' }) }
+if ($SelfUpdate -eq '1') { $scriptsText += '; Update-Tool.cmd updated itself (at the start of the run)' }
 $freeText = if ($start -and $null -ne $start.free -and $null -ne $freeNow) { "$(Size $freeNow) free <span class=`"dim`">(was $(Size $start.free))</span>" } else { "$(Size $freeNow) free" }
 $stampText = if ($Stamp) { Enc ($Stamp -replace '^v(\d{4}-\d{2}-\d{2})\.version$', '$1') } elseif ($Cancelled) { '<span class="dim">not changed, as the update didn''t finish</span>' } else { '<span class="dim">not changed</span>' }
 
