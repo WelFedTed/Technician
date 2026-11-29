@@ -58,7 +58,7 @@ rem Dropped Files
 rem ----------------------------------------------------------------------------------------------------
 	rem Explorer only quotes a dropped file's path when it has a space, so cmd.exe cuts a path like C:\Docs\Q&A.pdf
 	rem short at the & before this script starts, and runs the rest (A.pdf) as a command once it ends. When this
-	rem window was started like that, this script is run again with each path quoted, and the window closed after it
+	rem window was started like that, this script is run again with those paths quoted, and the window closed after it
 	rem (exit, not exit /b) so the rest never runs.
 	set "selfPath=%~f0"
 	setlocal EnableDelayedExpansion
@@ -77,7 +77,10 @@ rem ----------------------------------------------------------------------------
 	set "token="
 	set "inQuotes="
 	set "cut="
+	set "amp="
 	set "notPath="
+	rem (only a path with an & is quoted: others stay as Explorer gave them, eg. a drive's D:\, which quoted as
+	rem  "D:\" most programs would read as D: and a quote)
 	for /l %%i in (0,1,8191) do (
 		set "c=!rest:~%%i,1!"
 		if not defined c goto droppedSplit
@@ -87,12 +90,16 @@ rem ----------------------------------------------------------------------------
 			if defined token (
 				set "path1=!token:"=!"
 				if not "!path1:~1,2!" == ":\" if not "!path1:~0,2!" == "\\" set "notPath=1"
-				if "!token:~0,1!" == "!q!" (set "quoted=!quoted! !token!") else set "quoted=!quoted! "!token!""
+				if defined amp (set "quoted=!quoted! "!token!"") else set "quoted=!quoted! !token!"
+				set "amp="
 			)
 			set "token="
 			set "add="
 		)
-		if "!c!!inQuotes!" == "&" set "cut=1"
+		if "!c!!inQuotes!" == "&" (
+			set "cut=1"
+			set "amp=1"
+		)
 		if defined add set "token=!token!!c!"
 	)
 	:droppedSplit
