@@ -90,19 +90,32 @@ finally { Remove-Item Env:__COMPAT_LAYER -ErrorAction SilentlyContinue }
 $deadline = (Get-Date).AddHours($Hours)
 $lastNote = Get-Date
 $timedOut = $false
-while (-not $process.HasExited) {
-    if ((Get-Date) -gt $deadline) {
-        Say "The download was still running after $Hours hour(s), so it's been stopped (what it got is kept, and the next run carries on)"
-        try { $process.Kill() } catch { }
-        $timedOut = $true
-        break
+# (SDIO is a window of its own, so Ctrl+C, or Update-Tool's window closing, doesn't reach it: when this script is
+# stopped while it's downloading, SDIO is ended here, rather than left writing tens of GB to the USB on its own, and
+# this part is reported as stopped, not failed. What it got is kept, and the next run carries on)
+$waited = $false
+try {
+    while (-not $process.HasExited) {
+        if ((Get-Date) -gt $deadline) {
+            Say "The download was still running after $Hours hour(s), so it's been stopped (what it got is kept, and the next run carries on)"
+            try { $process.Kill() } catch { }
+            $timedOut = $true
+            break
+        }
+        Start-Sleep -Seconds 5
+        # (now and then, how far it's got)
+        if (((Get-Date) - $lastNote).TotalMinutes -ge 5) {
+            $lastNote = Get-Date
+            $now = & $packs
+            Say "  ...still downloading: $($now.Count) driverpacks, $([Math]::Round((($now | Measure-Object Length -Sum).Sum) / 1GB, 1)) GB so far"
+        }
     }
-    Start-Sleep -Seconds 5
-    # (now and then, how far it's got)
-    if (((Get-Date) - $lastNote).TotalMinutes -ge 5) {
-        $lastNote = Get-Date
-        $now = & $packs
-        Say "  ...still downloading: $($now.Count) driverpacks, $([Math]::Round((($now | Measure-Object Length -Sum).Sum) / 1GB, 1)) GB so far"
+    $waited = $true
+}
+finally {
+    if (-not $waited) {
+        try { if (-not $process.HasExited) { $process.Kill() } } catch { }
+        Write-Report 'cancelled' 'stopped part-way while SDIO was downloading (what it got is kept, and the next run carries on)'
     }
 }
 
@@ -162,8 +175,12 @@ $why = if ($timedOut) { "the download didn't finish in $Hours hour(s)" }
     else { '' }
 
 # 4. the checksums and parity data, over every file in Portable, driverpacks included (not while a download is
-# part-done: its files are still changing, so they're written when it's finished)
-if ($changed -and -not $timedOut -and -not $pending.Count) {
+# part-done: its files are still changing, so they're written when it's finished). Also when checksums.sfv doesn't list
+# every driverpack here, eg. ones a failed run got, after which the next run finds nothing new
+$sfv = Join-Path $portable 'checksums.sfv'
+$listed = if (Test-Path -LiteralPath $sfv) { [IO.File]::ReadAllText($sfv) } else { '' }
+$uncovered = @($after | Where-Object { $listed.IndexOf("x86_x64\drivers\$($_.Name) ", [StringComparison]::OrdinalIgnoreCase) -lt 0 })
+if (($changed -or $uncovered.Count) -and -not $timedOut -and -not $pending.Count) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app '..\_Update-App.ps1') -Name 'Snappy Driver Installer Origin' -AppDir $portable -Rechecksum |
         Where-Object { $_ -notmatch '^(Snappy Driver Installer Origin|-+)$' } | ForEach-Object { Say "$_" }
     if ($LASTEXITCODE -ne 0) { $why = if ($why) { "$why; and the checksums and parity data couldn't be written" } else { "the checksums and parity data couldn't be written" } }

@@ -145,13 +145,27 @@ rem ----------------------------------------------------------------------------
 
 	echo Starting %runFile%...
 	if not "%~1" == "" set "arguments=%*"
-	if "%runHere%" == "1" (
-		call "%runFile%" %arguments%
-		echo:
-		pause
-	) else (
-		start "" "%runFile%" %arguments%
-	)
+	rem (no brackets around the lines that use the arguments, and the arguments through delayed expansion where it can be:
+	rem  a ) in them, eg. in a file dropped on the launcher named report(1).pdf, which Explorer only quotes when its path
+	rem  has a space, would end the brackets. A program is run as it is in this window; only a batch file needs call, so
+	rem  it comes back here)
+	if "%runHere%" == "1" goto runHere
+	setlocal EnableDelayedExpansion
+	start "" "!runFile!" !arguments!
+	endlocal
+	goto afterRun
+	:runHere
+	for %%X in (.cmd .bat) do if /i "%runFile:~-4%" == "%%X" goto runHereCall
+	setlocal EnableDelayedExpansion
+	"!runFile!" !arguments!
+	endlocal
+	goto runHereDone
+	:runHereCall
+	call "%runFile%" %arguments%
+	:runHereDone
+	echo:
+	pause
+	:afterRun
 
 	if defined openAfter explorer.exe "%openAfter%"
 	exit /b

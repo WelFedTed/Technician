@@ -27,10 +27,13 @@ function Get-CheckedList {
 # checked") if the list can't be had in 30 seconds, or can't be read or written.
 function Use-CheckedList([scriptblock]$action, [switch]$Save) {
     $list = Get-CheckedList
-    $mutex = New-Object Threading.Mutex($false, 'Global\USB-Tool-checked')
+    $mutex = $null
     $owned = $false
     $temp = $null
     try {
+        # (in the try too: opening a mutex that an elevated run made fails for one that isn't, which gives up quietly
+        # like any other trouble here, rather than stopping the update that called this)
+        $mutex = New-Object Threading.Mutex($false, 'Global\USB-Tool-checked')
         try { $owned = $mutex.WaitOne(30000) } catch [Threading.AbandonedMutexException] { $owned = $true }
         if (-not $owned) { return }
         $rows = [ordered]@{}
@@ -59,7 +62,7 @@ function Use-CheckedList([scriptblock]$action, [switch]$Save) {
     finally {
         if ($temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
         if ($owned) { $mutex.ReleaseMutex() }
-        $mutex.Dispose()
+        if ($mutex) { $mutex.Dispose() }
     }
 }
 # "<yyyy-MM-dd>|<current, updated or manual>" for this app's last check, or nothing

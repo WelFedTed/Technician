@@ -126,6 +126,7 @@ rem ----------------------------------------------------------------------------
 	set "appManual="
 	set "appBlocked="
 	set "appStopped="
+	set "appsFailed="
 
 
 rem Checks
@@ -141,6 +142,18 @@ rem ----------------------------------------------------------------------------
 	call :header "USB Tool Updater"
 	echo Drive: %root%
 	echo:
+
+	rem (curl.exe and tar.exe come with Windows 10 version 1803 and later: without them it can't download anything, which
+	rem  isn't the internet connection's fault)
+	if not exist "%curl%" goto noTools
+	if not exist "%tar%" goto noTools
+	goto haveTools
+	:noTools
+	echo This PC doesn't have curl.exe and tar.exe ^(in %SystemRoot%\System32^), which Update-Tool.cmd needs.
+	echo They come with Windows 10 version 1803 and later: run Update-Tool.cmd on a newer PC.
+	pause
+	exit /b 1
+	:haveTools
 
 	echo Checking internet connection...
 	"%curl%" -s -I -o nul --max-time 15 https://github.com
@@ -354,6 +367,15 @@ rem ----------------------------------------------------------------------------
 	)
 	rem (it writes plan.txt, apps.txt and state.txt in the run's folder; each app's output is in its logs folder)
 	powershell -NoProfile -ExecutionPolicy Bypass -File "%root%_Data\Apps\_Update-Apps.ps1" -AppsDir "%root%_Data\Apps" -ExtraDirs "%root%OSImages" -RunDir "%runDir%" -Parallel %parallel%
+	rem (it ended with an error, not with Ctrl+C, which it notes as stopped=1: eg. it failed as it started, so no app was
+	rem  tried, or part-way. Noted, so the drive isn't stamped as updated today, and the summary and report say so)
+	if errorlevel 1 (
+		findstr /x /c:"stopped=1" "%runState%" >nul 2>&1
+		if errorlevel 1 (
+			>>"%runState%" echo appsFailed=1
+			set "appsFailed=1"
+		)
+	)
 	title USB Tool Updater
 
 	rem the summary's numbers, from each app's line in apps.txt: <update.cmd's exit code, skip or stop>*<name>
@@ -574,7 +596,7 @@ rem ----------------------------------------------------------------------------
 	set "appsStopped=0"
 	if exist "%runState%" findstr /x /c:"stopped=1" "%runState%" >nul && set "appsStopped=1"
 	set "stampName="
-	if not "%scriptsResult%" == "FAILED" if "!appsStopped!" == "0" call :stampDrive
+	if not "%scriptsResult%" == "FAILED" if "!appsStopped!" == "0" if not defined appsFailed call :stampDrive
 	rem the app updates download and unpack in _Data\Temp on the drive; remove it once it's empty
 	rmdir "%root%_Data\Temp" 2>nul
 
@@ -583,6 +605,7 @@ rem ----------------------------------------------------------------------------
 	echo Scripts: %scriptsResult%
 	if "%doApps%" == "1" ( echo Apps:    !appCount! updated or already up to date, !appSkipped! skipped ^(no update.cmd^) ) else ( echo Apps:    skipped )
 	if "!appsStopped!" == "1" echo          STOPPED part-way, so not every app was updated ^(the drive's "last updated" date wasn't changed^)
+	if defined appsFailed echo          FAILED: the apps' update stopped with an error ^(see above^), so not every app was updated ^(the drive's "last updated" date wasn't changed^)
 	if defined appFailed (
 		echo:
 		echo These apps FAILED to update ^(the report says why^):

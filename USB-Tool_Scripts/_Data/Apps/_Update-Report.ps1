@@ -41,6 +41,9 @@ $appsDir = Join-Path $Root '_Data\Apps'
 # apps are named by their folder from _Data\Apps (eg. "Nirsoft\ProduKey" for an app in a group folder), and shown
 # with spaces instead (eg. "Nirsoft ProduKey"), as run.cmd lists them
 function Show([string]$name) { $name -replace '\\', ' ' }
+# an app's folder: in _Data\Apps, or for an OS image (named from the drive's root, eg. "OSImages\Linux_Mint") in the
+# drive's OSImages folder
+function Get-AppFolder([string]$name) { if ($name -like 'OSImages\*') { Join-Path $Root $name } else { Join-Path $appsDir $name } }
 # the app folders, in Update-Tool's order (as _Update-Apps.ps1 finds them: a folder with an update.cmd is an app,
 # one without is a group of apps, unless it's in _Data\Apps itself with none inside it; download folders aren't
 # looked in)
@@ -156,6 +159,8 @@ if ($Cancelled) {
 # the apps were stopped with Ctrl+C, and Update-Tool was then told to carry on (N), so it finished up
 # (what was stopped is the apps, not the steps after them)
 if ($state.stopped -eq '1') { $Cancelled = $true; $stepKind = 'apps' }
+# the apps' step ended with an error (not Ctrl+C), at its start or part-way: Update-Tool notes it
+$appsFailed = $DoApps -eq '1' -and $state.appsFailed -eq '1'
 
 $parts = @()
 $resultsFile = Join-Path $DataDir 'results.jsonl'
@@ -182,28 +187,31 @@ foreach ($line in Read-Lines (Join-Path $DataDir 'apps.txt')) {
         # (stopped with Ctrl+C, then carried on with the next app)
         default { if ($own | Where-Object { $_.status -eq 'cancelled' }) { 'cancelled' } else { 'failed' } }
     }
-    $apps += [pscustomobject]@{ Name = $name; Code = $code.Trim(); Status = $status; Parts = $own; Folder = (Join-Path $appsDir $name) }
+    $apps += [pscustomobject]@{ Name = $name; Code = $code.Trim(); Status = $status; Parts = $own; Folder = (Get-AppFolder $name) }
 }
 # stopped early: the apps it was on, then the apps it never got to
 $plan = @(Read-Lines (Join-Path $DataDir 'plan.txt') | ForEach-Object { $_.Trim() })
 $interrupted = @()
 $notTried = @()
-if ($Cancelled) {
+if ($Cancelled -or $appsFailed) {
     # (stopped before it got to the apps: the app folders, as Update-Tool lists them)
     if (-not $plan -and $DoApps -eq '1' -and (Test-Path -LiteralPath $appsDir)) {
         $plan = @(Find-AppNames $appsDir)
+        # (and the OS images, after the apps, as _Update-Apps.ps1 lists them)
+        $osImages = Join-Path $Root 'OSImages'
+        if (Test-Path -LiteralPath $osImages) { $plan += @(Find-AppNames $osImages 'OSImages\') }
     }
     # the apps being updated (several at once; an older Update-Tool.cmd did one at a time, as step=app*<n>*<name>)
     $wereRunning = if ($stepKind -eq 'apps') { $startedApps } elseif ($stepKind -eq 'app' -and $stepApp) { @($stepApp) } else { @() }
     foreach ($name in $wereRunning) {
         if ($apps | Where-Object { $_.Name -eq $name }) { continue }
         $interrupted += $name
-        $apps += [pscustomobject]@{ Name = $name; Code = ''; Status = 'cancelled'; Parts = @($parts | Where-Object { $_.app -eq $name }); Folder = (Join-Path $appsDir $name) }
+        $apps += [pscustomobject]@{ Name = $name; Code = ''; Status = 'cancelled'; Parts = @($parts | Where-Object { $_.app -eq $name }); Folder = (Get-AppFolder $name) }
     }
     foreach ($name in $plan) {
         if ($apps | Where-Object { $_.Name -eq $name }) { continue }
         $notTried += $name
-        $apps += [pscustomobject]@{ Name = $name; Code = ''; Status = 'notrun'; Parts = @(); Folder = (Join-Path $appsDir $name) }
+        $apps += [pscustomobject]@{ Name = $name; Code = ''; Status = 'notrun'; Parts = @(); Folder = (Get-AppFolder $name) }
     }
 }
 # (parts from apps Update-Tool didn't list, eg. when this is run after a single app's update.cmd)
@@ -409,6 +417,7 @@ $needYou = $counts.manual + $counts.failed
 $needing = $needYou + $counts.blocked + $counts.cancelled
 $needText = '{0} app{1} need{2} you' -f $needing, $(if ($needing -eq 1) { '' } else { 's' }), $(if ($needing -eq 1) { 's' } else { '' })
 $headline = if ($Cancelled) { "Update cancelled $stoppedAt" }
+    elseif ($appsFailed) { "The apps' update stopped with an error" }
     elseif ($DoApps -ne '1') { 'Scripts updated; apps were skipped' }
     elseif ($needing -eq 0) { 'Everything is up to date' }
     else { $needText }
@@ -458,6 +467,7 @@ $attentionHtml = if ($attention.Length) {
 </summary><div class="cards">$($attention.ToString())</div></details>
 "@
 }
+elseif ($appsFailed) { "<h2>Needs your attention</h2><p>The apps' update stopped with an error (Update-Tool's window shows why), so not every app was updated. Run Update-Tool.cmd again.</p>" }
 elseif ($DoApps -eq '1') { "<h2>Needs your attention</h2><p class=`"ok`">Nothing: every app updated or was already up to date.</p>" } else { '' }
 # a filter for each result in the table
 $filterNames = [ordered]@{ updated = 'Updated'; current = 'Up to date'; manual = 'By hand'; failed = 'Failed'; blocked = 'Blocked'; cancelled = 'Stopped'; notrun = 'Not tried'; skipped = 'Skipped' }

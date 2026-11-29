@@ -232,8 +232,9 @@ function Get-StagingFolder {
         # leftovers from an update that was closed part-way (after a day, so other updates running now are left
         # alone; by when they were made, as downloads keep the server's file date, which can be years old)
         if ($script:stagingRoot -ne $env:TEMP) {
+            # (not an old version moved aside: when putting it back failed, that's the only copy of it, as the report says)
             Get-ChildItem -LiteralPath $script:stagingRoot -Filter 'USB-Tool-*' -Force -ErrorAction SilentlyContinue |
-                Where-Object { $_.CreationTime -lt (Get-Date).AddDays(-1) } |
+                Where-Object { $_.CreationTime -lt (Get-Date).AddDays(-1) -and $_.Name -notlike 'USB-Tool-old-version-*' } |
                 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
@@ -1048,7 +1049,7 @@ function Restore-OldVersions {
     foreach ($o in @($script:oldVersions)) {
         try {
             foreach ($item in @(Get-ChildItem -LiteralPath $o.Folder -Force -ErrorAction SilentlyContinue | Where-Object { $i = $_; -not ($o.Keep | Where-Object { $i.Name -like $_ }) })) {
-                if ($o.Originals -notcontains $item.Name -or $o.Moved.Contains($item.Name)) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
+                if ($o.Originals -notcontains $item.Name -or $o.Moved -contains $item.Name) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
             }
             foreach ($item in @(Get-ChildItem -LiteralPath $o.Backup -Force)) { Move-Item -LiteralPath $item.FullName -Destination (Join-Path $o.Folder $item.Name) }
             Remove-Item -LiteralPath $o.Backup -Recurse -Force -ErrorAction SilentlyContinue
@@ -1650,7 +1651,13 @@ function Move-OldLayout([string]$from) {
 # (eg. by hand), "already up to date" would otherwise leave the app missing
 function Test-AppFiles([object[]]$jobs, [switch]$Quiet) {
     foreach ($job in $jobs) {
-        if (-not $job.Into) { continue }
+        if (-not $job.Into -or $job.Into -eq '.') {
+            if (-not (Get-SavedFiles)) {
+                if (-not $Quiet) { Say "Its folder has no download in it, so downloading again..." }
+                return $false
+            }
+            continue
+        }
         $folder = Join-Path $AppDir $job.Into
         if (-not (Get-ChildItem -LiteralPath $folder -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
             if (-not $Quiet) { Say "The $($job.Into) folder is missing or empty, so downloading again..." }
@@ -1698,23 +1705,42 @@ function Get-VersionFromName([string]$fileName) {
 $script:startTime = Get-Date
 $script:downloadedBytes = [long]0
 $script:reported = $false
+$script:tryAgain = $false
+# (a stop with an error nothing else catches: the app's report line, once Write-Report's there to write it)
+trap {
+    if (-not $script:reported) {
+        Write-Host "FAILED: $($_.Exception.Message)"
+        try { Write-Report 'failed' @{ message = $_.Exception.Message } } catch { }
+    }
+    exit 1
+}
 function Write-Report([string]$status, [hashtable]$more = @{}) {
     # (noted even when there's no report to write: it's how the finally block knows the update wasn't stopped)
     $script:reported = $true
     # (and this app's check, for "checked today": a failure, or Defender blocking files, is tried again next time)
-    if (-not $CheckOnly) { if ($status -in @('current', 'updated', 'manual')) { Set-Checked $status } else { Clear-Checked } }
+    # (not when a download it tried failed, eg. rg-adguard's: that's tried again on the next run)
+    if (-not $CheckOnly) { if ($status -in @('current', 'updated', 'manual') -and -not $script:tryAgain) { Set-Checked $status } else { Clear-Checked } }
     if (-not $env:USB_TOOL_REPORT -or $CheckOnly) { return }
     try {
         $type = Split-Path -Leaf $AppDir
         $appFolder = if ($typeFolders -contains $type) { Split-Path -Parent $AppDir } else { $type = ''; $AppDir }
+        # (the folder with the app's update.cmd, up from -AppDir: for an OS image's edition folder, eg.
+        # OSImages\Windows_XP\Home\x86 or OSImages\Linux_Mint\x64, that's its OS folder)
+        $look = [IO.Path]::GetFullPath($AppDir).TrimEnd('\')
+        while ($look -and -not (Test-Path -LiteralPath (Join-Path $look 'update.cmd'))) { $look = Split-Path -Parent $look }
+        if ($look) { $appFolder = $look }
         $now = Get-VersionFromName "$((Get-ChildItem -LiteralPath $AppDir -Filter $(if ($script:versionFilter) { $script:versionFilter } else { '*.version' }) -File -ErrorAction SilentlyContinue | Select-Object -First 1).Name)"
         $before = Get-VersionFromName $script:oldVersionName
         # where to get it by hand: its page, its GitHub releases, or the download itself
         $source = if ($Page) { $Page } elseif ($GitHub) { "https://github.com/$GitHub/releases/latest" } elseif ($Winget) { "https://github.com/microsoft/winget-pkgs/tree/master/$(Get-WingetPath $Winget)" } elseif ($Site) { $Site } elseif ($Url) { $Url } else { '' }
-        # the app's folder from _Data\Apps (eg. "Nirsoft\ProduKey" for an app in a group folder), as Update-Tool names it
+        # the app's folder from _Data\Apps (eg. "Nirsoft\ProduKey" for an app in a group folder), or for an OS image from
+        # the drive's root (eg. "OSImages\Linux_Mint"), as Update-Tool names it
         $appsRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSCommandPath)).TrimEnd('\') + '\'
+        $driveRoot = (Split-Path -Parent (Split-Path -Parent $appsRoot.TrimEnd('\'))).TrimEnd('\') + '\'
         $fullFolder = [IO.Path]::GetFullPath($appFolder).TrimEnd('\')
-        $appName = if ($fullFolder.StartsWith($appsRoot, [StringComparison]::OrdinalIgnoreCase)) { $fullFolder.Substring($appsRoot.Length) } else { Split-Path -Leaf $fullFolder }
+        $appName = if ($fullFolder.StartsWith($appsRoot, [StringComparison]::OrdinalIgnoreCase)) { $fullFolder.Substring($appsRoot.Length) }
+            elseif ($fullFolder.StartsWith("${driveRoot}OSImages\", [StringComparison]::OrdinalIgnoreCase)) { $fullFolder.Substring($driveRoot.Length) }
+            else { Split-Path -Leaf $fullFolder }
         $record = [ordered]@{
             app = $appName; appFolder = $appFolder; part = $Name; type = $type; status = $status
             version = $now.Version; built = $now.Built; oldVersion = $before.Version; oldBuilt = $before.Built
@@ -1970,9 +1996,9 @@ function Save-FromArchiveOrg {
         $got = @()
         try {
             foreach ($part in @($choice -split '\+' | Where-Object { $_ })) {
-                $into = if ($Into) { $Into } else { 'x86' }
+                $partInto = if ($Into) { $Into } else { 'x86' }
                 $url = $part
-                if ($part -match '^(x86|x64|ARM64|Any|\.)=(.+)$') { $into = $Matches[1]; $url = $Matches[2] }
+                if ($part -match '^(x86|x64|ARM64|Any|\.)=(.+)$') { $partInto = $Matches[1]; $url = $Matches[2] }
                 $name = [Uri]::UnescapeDataString(($url -split '[?#]')[0].Split('/')[-1])
                 # (#<name> on the end: the name to save it as, when an uploader renamed it, eg. so -SavedName knows it)
                 if ($url -match '^([^#]+)#(.+)$') { $url = $Matches[1]; $name = $Matches[2] }
@@ -1982,7 +2008,7 @@ function Save-FromArchiveOrg {
                 $sha = Get-Sha256 $temp
                 if ($known -notcontains $sha) { throw "$name from the Internet Archive isn't a known copy (its SHA-256 is $sha)" }
                 Say "$name matches a known copy (SHA-256 $($sha.Substring(0, 16))...)"
-                $got += [pscustomobject]@{ Temp = $temp; Into = $into; Name = $name }
+                $got += [pscustomobject]@{ Temp = $temp; Into = $partInto; Name = $name }
             }
             # (only once every file of the choice is good)
             $saved = @()
@@ -2292,7 +2318,8 @@ function Save-IsoVersion([string]$build, [string]$note, [string]$named, [string]
 # a second run the same day is quick; Update-Tool.cmd /force (USB_TOOL_FORCE=1, as a person running update.cmd themself
 # can set too) checks every app again. A failure isn't kept, so it's tried again on the next run. Not skipped: an app
 # whose files have gone since, or one to be updated by hand whose disc has been saved here since.
-if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly) {
+# (nor one whose last update was stopped while it replaced the files: update-in-progress.txt is still there)
+if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly -and -not (Test-Path -LiteralPath (Join-Path $AppDir $inProgressName))) {
     $checked = "$(Get-Checked)"
     if ($checked -match '^(\d{4}-\d{2}-\d{2})\|(current|updated|manual)$' -and $Matches[1] -eq (Get-Date).ToString('yyyy-MM-dd')) {
         $last = $Matches[2]
@@ -2577,9 +2604,14 @@ if ($Manual) {
     if ($Action) { Say "Or run $Action in the app's folder$(if ($ActionText) { " ($ActionText)" })." }
     # (a disc image kept in the folder itself, eg. an OS installer in OSImages, has no build folders; its folder, eg.
     # OSImages\Windows_XP\Home\x86, is made here, ready for it)
-    if ($Into -eq '.') { New-Item -ItemType Directory -Path $AppDir -Force | Out-Null; Say "Put it in $AppDir." }
+    if ($Into -eq '.') { if (-not $CheckOnly) { New-Item -ItemType Directory -Path $AppDir -Force | Out-Null }; Say "Put it in $AppDir." }
     else { Say "Put builds that only run on 64-bit Windows in $AppDir\x64, and anything that runs on 32-bit Windows in $AppDir\x86." }
-    Write-Report 'manual' @{ latest = $latest }
+    $more = @{ latest = $latest }
+    if ($rgWhy -or $iaWhy) {
+        $script:tryAgain = $true
+        $more.message = (@($(if ($rgWhy) { "rg-adguard's download didn't work: $rgWhy" }), $(if ($iaWhy) { "the Internet Archive's download didn't work: $iaWhy" }) | Where-Object { $_ }) -join '; ') + ' (tried again on the next run)'
+    }
+    Write-Report 'manual' $more
     exit 2
 }
 
@@ -2834,6 +2866,10 @@ try {
     $sameFiles = $oldHashes.Count -eq $jobs.Count -and (($jobs | ForEach-Object { "sha256=$($_.Hash)" }) -join '|') -eq ($oldHashes -join '|')
     if ($versionFile -and $oldRecord -and @($installed).Count -eq $jobs.Count -and ($oldKey -eq $record -or $sameFiles) -and (Test-AppFiles $jobs -Quiet)) {
         Add-DataFolder $jobs
+        if ($oldKey -ne $record -and $oldKey -and (Test-Path -LiteralPath $versionFile.FullName)) {
+            [IO.File]::WriteAllText($versionFile.FullName, $oldRecord.Replace($oldKey, $record))
+            Remove-Item -LiteralPath (Join-Path $AppDir 'checksums.sfv') -Force -ErrorAction SilentlyContinue
+        }
         Repair-OldVersionName $versionFile
         Repair-Checksums
         Say "Already up to date"
