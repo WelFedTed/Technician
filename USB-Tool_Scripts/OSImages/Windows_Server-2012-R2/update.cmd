@@ -4,7 +4,8 @@ title Updating Windows Server 2012 R2
 
 rem Updates this OS installer image with the shared helper _Data\Apps\_Update-App.ps1 (see that file for the options)
 rem Run it on its own, or let Update-Tool.cmd run it with the apps
-rem The image is kept in this folder itself (no Installer / Portable / CLI folders, and no install.cmd or run.cmd):
+rem The image is kept in its architecture's folder (x64), with its version file (no Installer / Portable / CLI folders,
+rem and no install.cmd or run.cmd); one saved in this folder itself, as before, is moved there:
 rem it's booted from the USB (eg. with Ventoy), not run from Windows. Only the latest version is kept
 
 rem clear PSModulePath so Windows PowerShell loads its own modules (it breaks if started from PowerShell 7)
@@ -26,14 +27,14 @@ rem   en_windows_server_2012_r2_vl_with_update_x64_dvd_4065221.iso (4548247552 b
 rem   en_windows_server_2012_r2_x64_dvd_2707946.iso (4268605440 bytes): https://files.rg-adguard.net/file/c3e3e033-8bb2-5539-7353-ab61301e2d11
 rem   en_windows_server_2012_r2_vl_x64_dvd_2979250.iso (4297373696 bytes): https://files.rg-adguard.net/file/553f7445-6e78-c706-8375-b0c302a2c5d0
 rem   en_windows_server_2012_r2_vl_x64_dvd_3319595.iso (4477562880 bytes): https://files.rg-adguard.net/file/1d58dc32-bce6-a76a-690f-5e12e81f1e47
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0." -Into "." ^
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0x64" -MoveFrom "%~dp0." -Into "." ^
     -Name "Windows Server 2012 R2 with Update" ^
     -Manual -NoUpdates -VersionFromImage ^
     -Page "https://files.rg-adguard.net/files/8b5b8d39-637d-445a-dd60-cb61e6b3be27" ^
     -Hash "f351e89eb88a96af4626ceb3450248b8573e3ed5924a4e19ea891e6003b62e4e,0e883ce28eb5c6f58a3a3007be978d43edb1035a4585506c1c4504c9e143408d,fa31ef78515d7024af05d028e0ca255980f0656ab867d9be95cfb1820953dcc7,c15e6e25377faecf7e6d6b23723553211a4bc043773a62a06fbe2781f7e9f82e,3eb647ce9900847e88d1d04bd339d8027c94b87b5ebc1a6a0528a57622ee1b41,8ba8961e1cf10570a639f607963cff9ff7eedc42398f9f4d3b8670d5d9d3b1ff,306b2176906da6677f8ea0a112776f5977a668e99022e8379b63349db92ce5b6" ^
     -RgAdguard "c908b15c-a6d1-f93a-e37f-4f8ebac34c21" ^
     -ArchiveOrg "https://archive.org/download/en_windows_server_2012_r2_with_update_x64_dvd_6052708_202006/en_windows_server_2012_r2_with_update_x64_dvd_6052708.iso,https://archive.org/download/en_windows_server_2012_r2_vl_with_update_x64_dvd_6052766_202006/en_windows_server_2012_r2_vl_with_update_x64_dvd_6052766.iso,https://archive.org/download/en_windows_server_2012_r2_with_update_x64_dvd_4065220/en_windows_server_2012_r2_with_update_x64_dvd_4065220.iso" ^
-    -Note "Microsoft no longer offers Windows Server 2012 R2 with Update. Save its English disc as an .iso in this folder (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
+    -Note "Microsoft no longer offers Windows Server 2012 R2 with Update. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 
 if /i not "%~1" == "/nopause" pause

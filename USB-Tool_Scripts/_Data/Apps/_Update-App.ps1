@@ -1541,11 +1541,14 @@ function Move-OldLayout([string]$from) {
             if ($item.Name -like '*.url') { return $false }
             # (other kinds of download are moved by their own part of update.cmd)
             if ($item.PSIsContainer -and $typeFolders -contains $item.Name) { return $false }
+            # (nor the folder it's moved into, eg. an OS image's x64 folder, when moving from the folder above it)
+            if ($item.PSIsContainer -and $item.FullName.TrimEnd('\') -eq [IO.Path]::GetFullPath($AppDir).TrimEnd('\')) { return $false }
             $true
         })
     }
     if ($items.Count -gt 0) {
         Say "Moving $($items.Count) item(s) from the old layout ($(Split-Path -Leaf $from)) into $(Split-Path -Leaf $appFolder)\$(Split-Path -Leaf $AppDir)..."
+        New-Item -ItemType Directory -Path $AppDir -Force | Out-Null
         # if this type folder already has a version, the old version/checksum files are out of date
         $hasVersion = [bool](Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File)
         foreach ($item in $items) {

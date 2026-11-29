@@ -4,7 +4,8 @@ title Updating Omarchy
 
 rem Updates this OS installer image with the shared helper _Data\Apps\_Update-App.ps1 (see that file for the options)
 rem Run it on its own, or let Update-Tool.cmd run it with the apps
-rem The image is kept in this folder itself (no Installer / Portable / CLI folders, and no install.cmd or run.cmd):
+rem The image is kept in its architecture's folder (x64), with its version file (no Installer / Portable / CLI folders,
+rem and no install.cmd or run.cmd); one saved in this folder itself, as before, is moved there:
 rem it's booted from the USB (eg. with Ventoy), not run from Windows. Only the latest version is kept
 
 rem clear PSModulePath so Windows PowerShell loads its own modules (it breaks if started from PowerShell 7)
@@ -14,7 +15,7 @@ set "resultRank=0"
 
 rem the x86_64 installer ISO (omarchy-<version>-x86.iso) omarchy.org links to (iso.omarchy.org), checked against the
 rem .sha256 published with it
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0." ^
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Update-App.ps1" -AppDir "%~dp0x64" -MoveFrom "%~dp0." ^
     -Name "Omarchy" ^
     -Page "https://omarchy.org/" ^
     -Link "https://iso\.omarchy\.org/omarchy-[\d.]+-x86\.iso" ^
