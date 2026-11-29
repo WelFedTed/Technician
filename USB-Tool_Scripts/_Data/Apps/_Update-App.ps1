@@ -200,6 +200,8 @@ $typeFolders = @('Installer', 'Portable', 'CLI')
 # (the unpacked files are still copied into place, not moved: reading each file is when Windows Defender
 # checks it, so files it blocks are noted straight away rather than vanishing from the app folder later)
 function Get-StagingRoot {
+    # (-CheckOnly changes nothing on the USB: what it fetches to look at, eg. a page's cookies, goes in the PC's temp)
+    if ($CheckOnly) { return $env:TEMP }
     $folder = $AppDir
     while ($folder) {
         if ((Split-Path -Leaf $folder) -eq '_Data') { break }
@@ -2105,6 +2107,17 @@ $fidoSha256 = '89A26B4A8BE2721E610BA3F563EC44024E6CF7975938EE5B61D624D2BFBF4643'
 function Get-Fido {
     $path = Join-Path $toolsDir 'Fido-1.72.ps1'
     if ((Test-Path -LiteralPath $path) -and (Get-Sha256 $path) -eq $fidoSha256) { return $path }
+    # (-CheckOnly changes nothing: it needs Fido to find Microsoft's link, so it gets it into the PC's temp, and
+    #  Get-FidoLink deletes it afterwards)
+    if ($CheckOnly) {
+        $temp = Join-Path $env:TEMP ('USB-Tool-fido-' + [Guid]::NewGuid().ToString('N') + '.ps1')
+        $script:fidoTemp = $temp
+        Say "Downloading Fido 1.72 to check with (not kept)..."
+        & $curl -g -sSL --fail -A $userAgent -o $temp $fidoUrl
+        if ($LASTEXITCODE -ne 0) { throw "Couldn't download Fido" }
+        if ((Get-Sha256 $temp) -ne $fidoSha256) { throw "Fido's download isn't the expected file (its SHA-256 differs from 1.72's)" }
+        return $temp
+    }
     New-Item -ItemType Directory -Path $toolsDir -Force | Out-Null
     Say "Downloading Fido 1.72 (one-off, cached in $toolsDir)..."
     $temp = New-ToolTemp
@@ -2125,6 +2138,7 @@ function Get-FidoLink {
         $script:fidoWhy = ($out -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 1)
     }
     catch { $script:fidoWhy = $_.Exception.Message }
+    finally { if ($script:fidoTemp) { Remove-Item -LiteralPath $script:fidoTemp -Force -ErrorAction SilentlyContinue } }
     return ''
 }
 # rg-adguard's Operating Systems folders matching -RgAdguardNewest's folder regex, newest first by the build in their

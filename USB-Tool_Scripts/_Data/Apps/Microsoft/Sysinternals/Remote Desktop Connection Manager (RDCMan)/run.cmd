@@ -48,6 +48,56 @@ rem ----------------------------------------------------------------------------
 	rem exit /b is being used to exit this script without closing the shell that called it
 
 
+rem Dropped Files
+rem ----------------------------------------------------------------------------------------------------
+	rem Explorer only quotes a dropped file's path when it has a space, so cmd.exe cuts a path like C:\Docs\Q&A.pdf
+	rem short at the & before this script starts, and runs the rest (A.pdf) as a command once it ends. When this
+	rem window was started like that, this script is run again with each path quoted, and the window closed after it
+	rem (exit, not exit /b) so the rest never runs.
+	set "selfPath=%~f0"
+	setlocal EnableDelayedExpansion
+	set q=^"
+	rem (a dropped file's window was started as: cmd.exe /c ""<this script>" <paths>", each a full path, eg. C:\... or
+	rem  \\server\...; anything else, eg. a command after it with & or a redirection, is left as it is)
+	set "line=!cmdcmdline!"
+	set "afterQuotes=!line:*""=!"
+	if "!afterQuotes!" == "!line!" goto notDropped
+	set "rest=!afterQuotes:*"=!"
+	if /i not "!afterQuotes!" == "!selfPath!!q!!rest!" goto notDropped
+	if not "!rest:~-1!" == "!q!" goto notDropped
+	set "rest=!rest:~0,-1! "
+	if "!rest:&=!" == "!rest!" goto notDropped
+	set "quoted="
+	set "token="
+	set "inQuotes="
+	set "cut="
+	set "notPath="
+	for /l %%i in (0,1,8191) do (
+		set "c=!rest:~%%i,1!"
+		if not defined c goto droppedSplit
+		set "add=1"
+		if "!c!" == "!q!" if defined inQuotes (set "inQuotes=") else set "inQuotes=1"
+		if "!c!" == " " if not defined inQuotes (
+			if defined token (
+				set "path1=!token:"=!"
+				if not "!path1:~1,2!" == ":\" if not "!path1:~0,2!" == "\\" set "notPath=1"
+				if "!token:~0,1!" == "!q!" (set "quoted=!quoted! !token!") else set "quoted=!quoted! "!token!""
+			)
+			set "token="
+			set "add="
+		)
+		if "!c!!inQuotes!" == "&" set "cut=1"
+		if defined add set "token=!token!!c!"
+	)
+	:droppedSplit
+	if defined notPath goto notDropped
+	if not defined cut goto notDropped
+	cmd /d /c ""!selfPath!"!quoted!"
+	exit
+	:notDropped
+	endlocal
+
+
 rem Check Elevated
 rem ----------------------------------------------------------------------------------------------------
 	if not "%elevate%" == "1" goto skipCheckElevated
@@ -64,7 +114,7 @@ rem ----------------------------------------------------------------------------
 	rem  started itself, with the whole command in an extra pair of quotes, as Windows' own Run as administrator
 	rem  for scripts loses the quotes around a path with & in it)
 	set "selfPath=%~f0"
-	set "selfArgs=%*"
+	set selfArgs=%*
 	powershell -NoProfile -Command "$q = [char]34; $line = '/d /c ' + $q + $q + $env:selfPath + $q + ' ' + $env:selfArgs + $q; try { Start-Process -FilePath ($env:SystemRoot + '\System32\cmd.exe') -ArgumentList $line -Verb RunAs -ErrorAction Stop } catch { exit 1 }"
 	if errorlevel 1 (
 		echo Couldn't start it as administrator ^(was the UAC prompt declined?^)
@@ -143,14 +193,21 @@ rem ----------------------------------------------------------------------------
 	if "%openPrompt%" == "1" goto openPrompt
 
 	echo Starting %runFile%...
-	if not "%~1" == "" set "arguments=%*"
+	rem (set without quotes around it: in them, a path Explorer quoted for its space but with an & in it, eg.
+	rem  "C:\My Docs\R&D.pdf", would end set's quotes and start another command)
+	if not "%~1" == "" set arguments=%*
 	rem (no brackets around the lines that use the arguments, and the arguments through delayed expansion where it can be:
 	rem  a ) in them, eg. in a file dropped on the launcher named report(1).pdf, which Explorer only quotes when its path
 	rem  has a space, would end the brackets. A program is run as it is in this window; only a batch file needs call, so
 	rem  it comes back here)
 	if "%runHere%" == "1" goto runHere
+	rem (with a folder to open afterwards that isn't there yet, eg. one the installer makes: wait for the program to
+	rem  finish first, as Explorer opens Documents instead of a folder that doesn't exist)
+	set "wait="
+	if defined openAfter if not exist "%openAfter%" set "wait=/wait"
+	if defined wait echo Waiting for it to finish, to open "%openAfter%" afterwards...
 	setlocal EnableDelayedExpansion
-	start "" "!runFile!" !arguments!
+	start "" !wait! "!runFile!" !arguments!
 	endlocal
 	goto afterRun
 	:runHere
@@ -166,8 +223,14 @@ rem ----------------------------------------------------------------------------
 	pause
 	:afterRun
 
-	if defined openAfter explorer.exe "%openAfter%"
-	exit /b
+	if not defined openAfter exit /b
+	if exist "%openAfter%" (
+		explorer.exe "%openAfter%"
+		exit /b
+	)
+	echo Couldn't open "%openAfter%": it isn't there ^(was the install cancelled?^)
+	pause
+	exit /b 1
 
 	:openPrompt
 	rem a command prompt in the tool's folder, with that folder first on the PATH so its tools run from anywhere
@@ -188,14 +251,14 @@ rem ----------------------------------------------------------------------------
 	echo:
 	echo Type the tool's name to use it (eg. %runFile% --help), or "exit" to close this prompt.
 	echo:
-	if not "%~1" == "" (
-		cmd /k ""%runFile%" %*"
-		exit /b
-	)
-	if "%runAtStart%" == "1" (
-		cmd /k ""%runFile%" %arguments%"
-		exit /b
-	)
+	rem (the arguments through delayed expansion: a path with & in them would otherwise start another command)
+	if not "%~1" == "" set arguments=%*
+	if not "%~1" == "" set "runAtStart=1"
+	if not "%runAtStart%" == "1" goto plainPrompt
+	setlocal EnableDelayedExpansion
+	cmd /k ""!runFile!" !arguments!"
+	exit /b
+	:plainPrompt
 	cmd /k
 	exit /b
 
