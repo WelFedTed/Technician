@@ -619,13 +619,45 @@ function ConvertFrom-YamlValue([string]$value) {
     return $value
 }
 
+# the text of the manifest that lists the version's installers: <id>.installer.yaml (or, for older packages, one
+# <id>.yaml with everything in it). GitHub's raw file server limits how much one network can read (HTTP 429), so its
+# API is tried next, then the file's web page. Newer packages have an <id>.yaml too, but without any installers, so
+# a manifest only counts when it lists some (or a limit reached on the first file would look like there are none)
+function Get-WingetManifest([string]$id, [string]$version) {
+    $folder = "$(Get-WingetPath $id)/$version"
+    $readers = @(
+        @{ Name = "GitHub's API"; Read = {
+            param($file)
+            $content = (Get-Text "https://api.github.com/repos/microsoft/winget-pkgs/contents/$file" | ConvertFrom-Json).content
+            [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($content))
+        } }
+        @{ Name = 'the winget-pkgs page'; Read = {
+            param($file)
+            $html = Get-Text "https://github.com/microsoft/winget-pkgs/blob/master/$file"
+            $lines = [regex]::Match($html, '"rawLines":(\[(?:"(?:[^"\\]|\\.)*",?)*\])')
+            if (-not $lines.Success) { throw "Couldn't find the manifest in https://github.com/microsoft/winget-pkgs/blob/master/$file" }
+            @($lines.Groups[1].Value | ConvertFrom-Json | ForEach-Object { $_ }) -join "`n"
+        } }
+    )
+    $raw = @{ Read = { param($file) Get-Text "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/$file" } }
+    $why = $null
+    foreach ($reader in @($raw) + $readers) {
+        if ($reader.Name) { Say "winget's manifest couldn't be read ($why), so trying $($reader.Name) instead..." }
+        foreach ($name in "$id.installer.yaml", "$id.yaml") {
+            try { $yaml = & $reader.Read "$folder/$name" }
+            catch { if (-not $why) { $why = $_.Exception.Message }; continue }
+            if ($yaml -match '(?m)^Installers:') { return $yaml }
+            if (-not $why) { $why = "$name lists no installers" }
+        }
+    }
+    throw "Couldn't read winget's manifest for $id ${version}: $why"
+}
+
 # the package's installers, each with the package-wide settings it doesn't set itself
 # (just enough YAML for winget's installer manifests: top-level keys, and the Installers list)
 function Get-WingetPackage([string]$id) {
     $version = Get-WingetVersion $id
-    $base = "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/$(Get-WingetPath $id)/$version"
-    # (older packages have everything in one <id>.yaml)
-    $yaml = try { Get-Text "$base/$id.installer.yaml" } catch { Get-Text "$base/$id.yaml" }
+    $yaml = Get-WingetManifest $id $version
     $top = @{}; $topNested = @(); $installers = @()
     $inList = $false; $item = $null; $itemIndent = -1
     foreach ($line in $yaml -split "`r?`n") {
