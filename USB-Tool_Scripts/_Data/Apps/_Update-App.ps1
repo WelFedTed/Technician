@@ -2064,6 +2064,27 @@ function Save-FromArchiveOrg {
     throw ($why -join '; ')
 }
 
+# the checksums and parity data for a -Manual -NoUpdates app's saved copy (eg. an OS image's ISO), as for any app:
+# written again when its files have changed (a copy just downloaded or saved by hand, its version file rewritten, or
+# checksums.sfv listing other files than are here), else written only when missing (eg. copies saved before this
+# script wrote them for these). A failure to write them doesn't fail a copy that's been checked: the next run writes them
+function Save-ManualChecksums([bool]$changed) {
+    if ($CheckOnly) { return }
+    try {
+        $sfv = Join-Path $AppDir 'checksums.sfv'
+        if (-not $changed -and (Test-Path -LiteralPath $sfv)) {
+            $listed = @([IO.File]::ReadAllLines($sfv) | Where-Object { $_.Trim() } | ForEach-Object { ($_ -replace '\s+[0-9A-Fa-f]{8}\s*$', '').Trim() } | Sort-Object)
+            $here = @(Get-ChildItem -LiteralPath $AppDir -Recurse -File -Force |
+                Where-Object { $_.Name -ne 'checksums.sfv' -and $_.Name -ne 'checksums.sfv.tmp' -and $_.Extension -ne '.par2' } |
+                ForEach-Object { $_.FullName.Substring($AppDir.Length).TrimStart('\') } | Sort-Object)
+            if (($listed -join '|') -ne ($here -join '|')) { $changed = $true }
+        }
+        if ($changed) { Say 'Writing checksums and parity data...'; Write-Checksums; Write-Parity }
+        else { Repair-Checksums }
+    }
+    catch { Say "WARNING: couldn't write the checksums and parity data (the next run writes them): $($_.Exception.Message)" }
+}
+
 # Returns the names of the files that don't match (none: all is well)
 function Test-SavedCopy([object[]]$saved) {
     $known = @($Hash -split '[,;\s]+' | Where-Object { $_ } | ForEach-Object { $_.ToUpper() })
@@ -2107,6 +2128,8 @@ function Test-SavedCopy([object[]]$saved) {
     if (-not $CheckOnly -and ($name -ne $script:oldVersionName -or $text -ne $oldText)) {
         Get-ChildItem -LiteralPath $AppDir -Filter $script:versionFilter -File | Remove-Item -Force
         [IO.File]::WriteAllText((Join-Path $AppDir $name), $text)
+        # (the checksums list the version file, so they're written again; see Save-ManualChecksums)
+        $script:savedCopyChanged = $true
     }
     if ($version) { Say "Version: $version" }
     return $bad
@@ -2636,6 +2659,7 @@ if ($Manual) {
                     exit 1
                 }
             }
+            Save-ManualChecksums ([bool]($fetched -or $script:savedCopyChanged))
             Say "Already on this USB ($($saved[0].Name)), and there's nothing newer: this app isn't updated any more"
             Write-Report 'current'
             exit 0
