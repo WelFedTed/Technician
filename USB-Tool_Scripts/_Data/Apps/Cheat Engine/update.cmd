@@ -14,14 +14,15 @@ rem Installer (Cheat Engine, by Dark Byte (Cheat Engine EZ): a memory scanner, d
 rem cheatengine.org's own download button gives a small downloader signed by another company (Synaptix Global), which
 rem offers third-party software before it fetches the real setup, and the GitHub releases have no downloads (and
 rem stop at 7.5). So this is the real setup, signed by Cheat Engine EZ, from the address that downloader uses;
-rem the link (it changes with each release) is read from Chocolatey's cheatengine package page. The setup may still
+rem the link (it changes with each release) is read from Chocolatey's cheatengine package page (with curl's own user
+rem agent: Chocolatey's Cloudflare refuses the browser one, 403). The setup may still
 rem offer extra software itself (cheatengine.org says only its Patreon download has none): untick them when
 rem installing. It's a 32-bit setup that installs the 32-bit and 64-bit builds, so it's kept in x86. No MajorGeeks
 rem backup: MajorGeeks has no page for Cheat Engine. (Antivirus apps often flag Cheat Engine, and its kernel driver
 rem is unsigned, so it only loads with driver signature checks turned off)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Cheat Engine" ^
-    -Page "https://community.chocolatey.org/packages/cheatengine" ^
+    -Page "https://community.chocolatey.org/packages/cheatengine" -UserAgent "curl" ^
     -Link "https://d1dj9aohuk02ls\.cloudfront\.net/f/CheatEngine/\d+/CheatEngine\d+\.exe" -Into "x86" ^
     -Clean
 call :result

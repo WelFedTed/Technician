@@ -26,7 +26,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Upda
     -Page "https://files.rg-adguard.net/files/8b553f8c-48dc-7cc3-5be0-2a85055bb902" ^
     -Hash "62b6c91563bad6cd12a352aa018627c314cfc5162d8e9f8af0756a642e602a46,0d6b02ed792372dd418a4c06398ed3c0ce0e3910b41c0b1c78960eb6d6198245" ^
     -RgAdguard "a18066dd-500a-8e66-9025-49f5d33f9204" ^
-    -ArchiveOrg "https://archive.org/download/windows_xp_202508/Windows%20XP%20With%20Service%20Pack%203/en_windows_xp_professional_with_service_pack_3_x86_cd_x14-80428.iso,https://archive.org/download/XPPRO_SP3_ENU/WinXP_SP3/en_windows_xp_professional_with_service_pack_3_x86_cd_oem_x14-72249.iso#GRTMPOEM_EN.iso" ^
+    -ArchiveOrg "https://archive.org/download/windows_xp_202508/Windows%%20XP%%20With%%20Service%%20Pack%%203/en_windows_xp_professional_with_service_pack_3_x86_cd_x14-80428.iso,https://archive.org/download/XPPRO_SP3_ENU/WinXP_SP3/en_windows_xp_professional_with_service_pack_3_x86_cd_oem_x14-72249.iso#GRTMPOEM_EN.iso" ^
     -Note "Microsoft no longer offers Windows XP Professional SP3. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 
@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Upda
     -Page "https://files.rg-adguard.net/files/769a8696-9b2c-1853-1b8e-3a01f9ab4b7c" ^
     -Hash "2511349ffe86aee8d5047cc3e914246c5db23215f82780eca140ad29efce1244,642d33a7f783ceb2b72b8bbe3d3344aa268e2f8252477751003a074622137871" ^
     -RgAdguard "cbe2bf44-9b12-92bb-e7f1-2f8842b3a171+dee7aba8-83f5-8e4f-679e-a851ddf0a6f0" ^
-    -ArchiveOrg "https://archive.org/download/XPPRO_SP3_ENU/WinXP_SP2b/en_windows_xp_mce_2005_sp2b_x86_cd1_fpp.iso#en_winxp_mce_2005_cd1.iso+https://archive.org/download/windows_xp_202508/Windows%20XP%20With%20Service%20Pack%202/en_winxp_mce_2005_cd2.iso" ^
+    -ArchiveOrg "https://archive.org/download/XPPRO_SP3_ENU/WinXP_SP2b/en_windows_xp_mce_2005_sp2b_x86_cd1_fpp.iso#en_winxp_mce_2005_cd1.iso+https://archive.org/download/windows_xp_202508/Windows%%20XP%%20With%%20Service%%20Pack%%202/en_winxp_mce_2005_cd2.iso" ^
     -Note "Microsoft no longer offers Windows XP Media Center Edition 2005. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 

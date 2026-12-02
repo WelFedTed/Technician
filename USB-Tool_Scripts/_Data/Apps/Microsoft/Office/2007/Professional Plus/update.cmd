@@ -34,7 +34,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-Ap
     -Page "https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d" ^
     -Hash "8123988014dffb754877f74cdce9f579d2f512ac0cdda5575590cbb7e66433d3,7ce9fbadf6aff5b227b3761dde9c1d39a3a207c27f1a998851acedf3d6583459" ^
     -RgAdguard "85f2543e-0c83-18d0-2c9c-31a6f8f8429e,2a36e46e-1ed9-a4eb-6b0e-d28d7ee2ab2f" ^
-    -ArchiveOrg "https://archive.org/download/microsoftoffice2007unitedstates/Microsoft%20Office%202007%20United%20States/en_office_professional_plus_2007_cd_X12-38663.iso" ^
+    -ArchiveOrg "https://archive.org/download/microsoftoffice2007unitedstates/Microsoft%%20Office%%202007%%20United%%20States/en_office_professional_plus_2007_cd_X12-38663.iso" ^
     -Note "Microsoft no longer offers Office Professional Plus 2007. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d."
 call :result
 

@@ -1850,9 +1850,9 @@ function Get-SavedFiles {
 # app's group folder (eg. Microsoft\Office\2003, for Office 2003 Standard).
 # Each download is a 7-Zip archive on dl.rg-adguard.net, listed with its SHA-1 (/dl/free/<id>): it's downloaded with aria2
 # (the downloader rg-adguard's script uses, from aria2's own GitHub releases; dl.rg-adguard.net only serves files to it),
-# checked against that SHA-1 and unpacked; a patch is applied with SmartVersion's smv.exe (from its maker's own site,
-# smartversion.com, signed by him), and the file made is then checked against -Hash like a copy saved by hand. Its free
-# downloads are slow and one connection at a time, so only one app downloads from it at once (the others wait their
+# checked against that SHA-1 and unpacked (with the password its own script uses); a patch is applied with SmartVersion's
+# smv.exe (from its maker's own site, smartversion.com, signed by him), and the file made is then checked against -Hash like a copy
+# saved by hand. Its free downloads are slow and one connection at a time, so only one app downloads from it at once (the others wait their
 # turn, and choose after waiting, so they see the discs saved meanwhile). Returns the names of the files saved
 function Get-RgAdguardParts([string]$id) {
     $text = ((& $curl -sL --fail --retry 2 --connect-timeout 20 -A $userAgent "https://files.rg-adguard.net/file/$id/list" 2>$null) -join "`n") -replace "`r", ''
@@ -1931,6 +1931,9 @@ function Save-FromRgAdguard {
                     $archive = Join-Path $staging "$id.7z"
                     & $aria2 --async-dns=false --disable-ipv6 -x1 -s1 -j1 --file-allocation=none --summary-interval=0 --console-log-level=warn "--checksum=sha-1=$($link.Sha1)" -d $staging -o "$id.7z" $link.Url
                     if ($LASTEXITCODE -ne 0) { throw "aria2 couldn't download $what, or it wasn't the file rg-adguard listed (exit code $LASTEXITCODE)" }
+                    # (rg-adguard's archives are password-protected, with the password its own free download script
+                    # unpacks them with (its tools' 7z.cmd); set here only, so Expand-ToStaging uses 7-Zip with it)
+                    $Password = 'ms_by_rgadguard'
                     Expand-ToStaging $archive '7z' $into '' | Out-Null
                     Remove-Item -LiteralPath $archive -Force
                 }

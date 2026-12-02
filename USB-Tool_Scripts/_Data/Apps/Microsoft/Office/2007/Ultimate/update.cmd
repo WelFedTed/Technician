@@ -33,7 +33,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\..\_Update-Ap
     -Page "https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d" ^
     -Hash "33bfc8cd199001427769a9f7247952a47dab81a4649c516ebb0678aef52189ba,5952fd9bb667b032fc55e76cf0753ac520fe2a9a6a35e31b93b5d83e9b54b3d8" ^
     -RgAdguard "15870d84-6fd0-416c-f109-d352c2a929ec" ^
-    -ArchiveOrg "https://archive.org/download/en_office_ultimate_2007_united_states_x86_dvd_480625/en_office_ultimate_2007_united_states_x86_dvd_480625.iso,https://archive.org/download/microsoftoffice2007unitedstates/Microsoft%20Office%202007%20United%20States/en_office_ultimate_2007_DVD_X12-22244.iso" ^
+    -ArchiveOrg "https://archive.org/download/en_office_ultimate_2007_united_states_x86_dvd_480625/en_office_ultimate_2007_united_states_x86_dvd_480625.iso,https://archive.org/download/microsoftoffice2007unitedstates/Microsoft%%20Office%%202007%%20United%%20States/en_office_ultimate_2007_DVD_X12-22244.iso" ^
     -Note "Microsoft no longer offers Office Ultimate 2007. Copy its disc into Installer\x86 (setup.exe and the folders next to it), or put an .iso of it there. It's checked against the SHA-256s files.rg-adguard.net lists for the English copies of it (named in update.cmd), so it must be one of those. files.rg-adguard.net lists its copies, with their SHA-1 and SHA-256: https://files.rg-adguard.net/files/9136fbf0-64e1-c0e6-52a7-0c55baf4d42d."
 call :result
 

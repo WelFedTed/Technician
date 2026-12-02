@@ -40,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Data\Apps\_Upda
     -Page "https://files.rg-adguard.net/files/e20b9aa5-d819-1cc7-c2d5-1414ecc53d72" ^
     -Hash "a9479e22af86289c3977eb80cc91acd08a40a2f33caeb3453ac2317e6bb1e5dd" ^
     -RgAdguard "d2b3cdb2-f1e2-ed82-1015-773e7332c27d" ^
-    -ArchiveOrg "https://archive.org/download/gc-microsoft-windows-8-iso-collection-archive-42H/Windows%208/Windows%208%20Core/en_windows_8_x86_dvd_915417.iso" ^
+    -ArchiveOrg "https://archive.org/download/gc-microsoft-windows-8-iso-collection-archive-42H/Windows%%208/Windows%%208%%20Core/en_windows_8_x86_dvd_915417.iso" ^
     -Note "Microsoft no longer offers Windows 8 32-bit. Save its English disc as an .iso in its own folder (named below) (it must be one of the copies files.rg-adguard.net lists, named in update.cmd); it's booted from the USB (eg. with Ventoy)."
 call :result
 
