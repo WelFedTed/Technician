@@ -12,15 +12,20 @@ set "result=0"
 set "resultRank=0"
 
 rem Installer (Puget Bench for Creators, by Puget Systems: benchmarks Photoshop, Premiere Pro, After Effects,
-rem Lightroom Classic and DaVinci Resolve, which need to be installed too. Its download page links the installers
-rem directly; the sign-up form on its main page isn't needed. Free for personal use; commercial use, such as
-rem testing customers' PCs, needs a license from Puget Systems)
+rem Lightroom Classic and DaVinci Resolve, which need to be installed too. Free for personal use; commercial use, such
+rem as testing customers' PCs, needs a license from Puget Systems)
+rem Updated by hand: since Dec 2026 Puget Systems' whole site is behind a Cloudflare challenge ("Just a moment", 403
+rem for scripts), and its installers aren't listed anywhere else (not in winget, and download.pugetsystems.com has no
+rem update feed). Its download page links the installers directly, eg.
+rem download.pugetsystems.com/pugetbench/pugetbench_creators/PugetBench%%20for%%20Creators_<version>_x64-setup.exe
+rem (and _arm64-setup.exe). If the page can be read by scripts again, -Manual and -Note can be replaced with:
+rem   -Link "https://download\.pugetsystems\.com/[\w/.-]*/PugetBench%%20for%%20Creators_[\d.]+_x64-setup\.exe" -Into "x64"
+rem   -LinkArm "https://download\.pugetsystems\.com/[\w/.-]*/PugetBench%%20for%%20Creators_[\d.]+_arm64-setup\.exe" -IntoArm "ARM64" -Clean
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Puget Bench for Creators (installer)" ^
+    -Manual ^
     -Page "https://www.pugetsystems.com/pugetbench/creators/download/" ^
-    -Link "https://download\.pugetsystems\.com/[\w/.-]*/PugetBench%%20for%%20Creators_[\d.]+_x64-setup\.exe" -Into "x64" ^
-    -LinkArm "https://download\.pugetsystems\.com/[\w/.-]*/PugetBench%%20for%%20Creators_[\d.]+_arm64-setup\.exe" -IntoArm "ARM64" ^
-    -Clean
+    -Note "Puget Systems' site only opens in a web browser now, so download the newest installer from its download page and save it in Installer\x64 (and the ARM64 one in Installer\ARM64), replacing the old one."
 call :result
 
 if /i not "%~1" == "/nopause" pause
