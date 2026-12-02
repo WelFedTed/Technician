@@ -11,11 +11,23 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
-rem Installer
+rem Installer (Microsoft Security Essentials 4.10.209.0, its final version, for Windows 7 and Vista; Windows 8 and later
+rem have Windows Defender built in instead). Microsoft no longer offers it, so these are the Internet Archive's copies of
+rem Microsoft's own links (mse.dlservice.microsoft.com/download/A/3/8/A38FFBF2-1122-48B4-AF60-E44F6DC28BD8/enus/
+rem amd64|x86/mseinstall.exe, saved in Jul 2019 and Jan 2019; some of its other captures of them are cut off at 10 MB).
+rem Each must have the SHA256 of the copy checked on 3 Dec 2026 (-Hash / -Hash86) and a valid Authenticode signature
+rem from Microsoft Corporation (-Signer), or it isn't used. Checked then: Microsoft's signature valid (Microsoft Code
+rem Signing PCA, timestamped), version 4.10.0209.0 (English), and Defender finds nothing
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" -MoveFrom "%~dp0." ^
     -Name "Microsoft Security Essentials" ^
-    -Manual ^
-    -Note "Microsoft no longer updates Security Essentials, so keep the installers you have (for Windows 7 PCs)."
+    -Url "https://web.archive.org/web/20190720010653id_/http://mse.dlservice.microsoft.com/download/A/3/8/A38FFBF2-1122-48B4-AF60-E44F6DC28BD8/enus/amd64/mseinstall.exe" ^
+    -SaveAs "mseinstall.exe" -Into "x64" ^
+    -Url86 "https://web.archive.org/web/20190116082115id_/http://mse.dlservice.microsoft.com/download/A/3/8/A38FFBF2-1122-48B4-AF60-E44F6DC28BD8/enus/x86/mseinstall.exe" ^
+    -SaveAs86 "mseinstall.exe" -Into86 "x86" ^
+    -Hash "8EAD7CE2C76A6E8EDBD53869CDE315DACF59B0935A8EE80F9427BAAB630D9D4A" ^
+    -Hash86 "33ED6488FF802E8ADFACE18143C1369BC3C683DACF541430577CB6075376F017" ^
+    -Signer "O=Microsoft Corporation" ^
+    -Clean
 call :result
 
 rem run.cmd from the old layout (this app has no portable version, so it has install.cmd or cli.cmd instead)

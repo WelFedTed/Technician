@@ -97,6 +97,10 @@
 #                                     the update fails. For files that never change, eg. an app's final version
 #                                     kept by the Internet Archive (web.archive.org) after its maker removed it,
 #                                     checked against the maker's own published hashes
+#   -Signer <text>                    every .exe or .msi downloaded must have a valid Authenticode signature whose
+#                                     signer's name contains this (eg. "O=Microsoft Corporation"), or it isn't used
+#                                     and the update fails: for copies kept by someone else (eg. the Internet
+#                                     Archive's), checked with -Hash as well
 #   -Extract                          unzip it (.zip, .7z or .rar)
 #     -Sfx                            with -Extract: the download is a self-extracting 7-Zip (or RAR / zip) .exe (eg. Kdenlive's
 #                                     standalone build), unpacked like a .7z instead of being run
@@ -163,7 +167,7 @@ param(
     [string]$GitHub, [string]$Asset, [string]$Asset86, [string]$AssetArm,
     [string]$Winget, [string]$WingetType, [string]$WingetScope,
     [switch]$Manual, [switch]$NoUpdates, [string]$Note, [string]$Action, [string]$ActionText, [string]$RgAdguard, [string]$ArchiveOrg, [string]$SavedName,
-    [string]$SaveAs, [string]$SaveAs86, [string]$SaveAsArm, [string]$Hash, [string]$Hash86, [string]$HashArm,
+    [string]$SaveAs, [string]$SaveAs86, [string]$SaveAsArm, [string]$Hash, [string]$Hash86, [string]$HashArm, [string]$Signer,
     [switch]$Extract, [switch]$Sfx, [switch]$Paf, [string]$Into, [string]$Into86, [string]$IntoArm,
     [switch]$Flatten, [switch]$Clean, [string]$Keep, [string]$DataFolder,
     [string]$Referer, [switch]$Cookies, [string]$Password, [string]$UserAgent, [string]$ExtraAsset,
@@ -1506,6 +1510,28 @@ function Get-BuildDate([object[]]$jobs) {
     }
     Say 'WARNING: no build date found for this download, so the version file uses today''s date.'
     return Get-Date
+}
+
+# -Signer: the download (an .exe or .msi) must have a valid Authenticode signature (its certificate chain trusted,
+# and the file unchanged since it was signed) from a signer whose name contains -Signer, or the update fails
+function Test-Signer([string]$path, [string]$kind, [string]$label) {
+    # (Windows finds an .msi's signature by its extension, so it's checked as a copy named .msi)
+    $check = $path
+    if ($kind -eq 'msi') { $check = "$path.msi"; Copy-Item -LiteralPath $path -Destination $check -Force }
+    try { $sig = Get-AuthenticodeSignature -LiteralPath $check }
+    finally { if ($check -ne $path) { Remove-Item -LiteralPath $check -Force -ErrorAction SilentlyContinue } }
+    $who = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' }
+    # (PowerShell's own messages for these are about running scripts, so each is said plainly)
+    $why = switch ("$($sig.Status)") {
+        'Valid' { '' }
+        'NotSigned' { "it isn't signed" }
+        'HashMismatch' { 'it was changed after it was signed' }
+        'NotTrusted' { "its signer's certificate isn't trusted on this PC" }
+        default { "its signature can't be verified ($($sig.Status))" }
+    }
+    if ($why) { throw "${label}the download's signature isn't valid: $why, so it may be damaged or not the real file" }
+    if ($who -notlike "*$Signer*") { throw "${label}the download is signed by $who, not by $Signer" }
+    Say "Signature checked: signed by $([regex]::Match($who, 'CN=([^,]+)').Groups[1].Value)"
 }
 
 function Write-Checksums {
@@ -2910,6 +2936,7 @@ try {
             if ($job.Hash -ne $pin) { throw "$(if ($job.Into) { "$($job.Into): " })the download isn't the expected file: its SHA256 is $($job.Hash), not $pin" }
             Say "SHA256 checked: it's the expected file"
         }
+        if ($Signer -and $kind -in @('exe', 'msi')) { Test-Signer $job.Temp $kind $(if ($job.Into) { "$($job.Into): " } else { '' }) }
         if ($HashList -and -not $job.IsExtra -and -not $job.MirrorUsed) { Test-HashList $job.Hash $fileName $job.Link $finalUrl }
         if ($job.Sha256 -and $job.Hash -ne $job.Sha256) {
             # the vendor has usually put out a newer build at the same link since winget listed it, so it's kept,
