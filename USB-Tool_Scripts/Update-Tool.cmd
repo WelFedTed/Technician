@@ -110,13 +110,9 @@ rem ----------------------------------------------------------------------------
 	)
 	if "%onlyScripts%" == "1" if "%onlyApps%" == "0" set "doApps=0"
 	if "%onlyApps%" == "1" if "%onlyScripts%" == "0" set "doScripts=0"
-	rem (an option it doesn't know, eg. /froce for /force, stops it: rather than an hours-long run that isn't what was meant)
-	if defined unknown (
-		echo Update-Tool.cmd doesn't know this option:!unknown!
-		echo Usage: Update-Tool.cmd [/scripts ^| /apps] [/force] [/verify]
-		pause
-		exit /b 1
-	)
+	rem (an option it doesn't know, eg. /froce for /force, stops it: rather than an hours-long run that isn't what was meant.
+	rem  Not until after the check for a newer Update-Tool.cmd, below, which may know it: this one may be older than the
+	rem  option, eg. on a drive last updated before it was added)
 	rem (each app's update.cmd, and so _Update-App.ps1, gets it from here: 1 = ignore "already checked today")
 	set "USB_TOOL_FORCE=%force%"
 	if "%force%" == "1" echo /force: apps already checked today are checked again
@@ -197,6 +193,14 @@ rem ----------------------------------------------------------------------------
 		)
 	)
 	if defined selfNew if exist "!selfNew!" del "!selfNew!" 2>nul
+
+	rem (an option it doesn't know: see the options, above)
+	if defined unknown (
+		echo Update-Tool.cmd doesn't know this option:!unknown!
+		echo Usage: Update-Tool.cmd [/scripts ^| /apps] [/force] [/verify]
+		pause
+		exit /b 1
+	)
 
 	rem a new folder for this run's details (and earlier runs' folders removed, unless they're still in use)
 	call :cleanRuns

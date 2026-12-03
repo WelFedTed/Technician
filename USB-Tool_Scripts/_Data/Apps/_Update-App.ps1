@@ -1629,11 +1629,12 @@ function Write-Parity {
     finally { Pop-Location }
 }
 
-# Damaged files (see the usage at the top): the files in checksums.sfv whose CRC32 no longer matches, or that are
-# missing. A file changed since the checksums were written (its date is newer, eg. an app's settings saved, or a disc
-# replaced by hand) was changed on purpose, so it isn't counted: damage on the drive doesn't change a file's date.
-# With $only, just those files. Returns their paths, from the app folder
-function Find-DamagedFiles([string[]]$only) {
+# Damaged files (see the usage at the top): the files in checksums.sfv whose CRC32 no longer matches. A file changed
+# since the checksums were written (its date is newer, eg. an app's settings saved, or a disc replaced by hand) was
+# changed on purpose, and one that's missing was deleted on purpose (eg. a damaged disc, to download it again), so
+# neither is counted: damage on the drive doesn't change a file's date, or delete it. With $only, just those files;
+# with -Changed or -Missing, the files changed or deleted on purpose instead. Returns their paths, from the app folder
+function Find-DamagedFiles([string[]]$only, [switch]$Changed, [switch]$Missing) {
     $sfv = Join-Path $AppDir 'checksums.sfv'
     # (2 seconds' leeway: FAT32 and exFAT keep file times to 2 seconds)
     $written = (Get-Item -LiteralPath $sfv -Force).LastWriteTimeUtc.AddSeconds(2)
@@ -1643,8 +1644,9 @@ function Find-DamagedFiles([string[]]$only) {
         $path = $Matches[1]; $crc = $Matches[2]
         if ($only -and $only -notcontains $path) { continue }
         $file = Get-Item -LiteralPath (Join-Path $AppDir $path) -Force -ErrorAction SilentlyContinue
-        if (-not $file) { $path; continue }
-        if ($file.LastWriteTimeUtc -gt $written) { continue }
+        if (-not $file) { if ($Missing) { $path }; continue }
+        if ($file.LastWriteTimeUtc -gt $written) { if ($Changed) { $path }; continue }
+        if ($Changed -or $Missing) { continue }
         try { $got = [UsbToolCrc32]::OfFile($file.FullName) }
         catch { Say "WARNING: couldn't read $path to check it: $($_.Exception.Message)"; continue }
         if ($got -ne $crc) { $path }
@@ -1666,8 +1668,16 @@ function Test-AppIntegrity {
     if (-not $bad) { Dbg 'damaged-file check: every file matches checksums.sfv (or was changed on purpose since)'; Set-Verified; return }
     Say "These files are damaged (they don't match checksums.sfv): $($bad -join ', ')"
     $parity = Join-Path $AppDir 'parity.par2'
+    $script:damagedWhy = "there's no parity data to repair them from"
     if (Test-Path -LiteralPath $parity) {
         Say 'Repairing them from the parity data...'
+        $script:damagedWhy = "the parity data couldn't repair them"
+        # par2 repairs every file in the set that differs from it, so the files changed on purpose since the checksums
+        # were written (eg. an app's settings) are put back afterwards from the copy it keeps of each (<name>.1), and
+        # the files deleted on purpose that it makes again are deleted again
+        $changedOnPurpose = @(Find-DamagedFiles -Changed)
+        $deletedOnPurpose = @(Find-DamagedFiles -Missing)
+        Dbg "damaged-file check: changed on purpose: $($changedOnPurpose -join ', '); deleted on purpose: $($deletedOnPurpose -join ', ')"
         # (each repaired file gets its date back, or a missing one the checksums' date: par2 writes them anew, and a file
         # dated after the checksums counts as changed on purpose, so later damage to it wouldn't be found)
         $dates = @{}
@@ -1678,6 +1688,11 @@ function Test-AppIntegrity {
             try { & $par2 r -q parity.par2 | Out-Null } finally { Pop-Location }
         }
         catch { Say "WARNING: couldn't run par2 to repair them: $($_.Exception.Message)" }
+        foreach ($path in $changedOnPurpose) {
+            $full = Join-Path $AppDir $path
+            if (Test-Path -LiteralPath "$full.1") { Move-Item -LiteralPath "$full.1" -Destination $full -Force }
+        }
+        foreach ($path in $deletedOnPurpose) { Remove-Item -LiteralPath (Join-Path $AppDir $path) -Force -ErrorAction SilentlyContinue }
         # (par2 keeps each damaged file it replaced, as <name>.1: not needed once it's repaired)
         foreach ($path in $bad) {
             Remove-Item -LiteralPath "$(Join-Path $AppDir $path).1" -Force -ErrorAction SilentlyContinue
@@ -1695,6 +1710,9 @@ function Test-AppIntegrity {
         $bad = $left
     }
     $script:damaged = $bad
+    # (so every run checks them again until they're fixed: without this, the next run within 30 days wouldn't look, and
+    # a copy saved by hand, unchanged in size and date, would pass as good)
+    Set-Verified ''
 }
 
 # build folder names; an app uses one or more of these
@@ -2516,7 +2534,7 @@ if (-not $CheckOnly) {
     if ($script:damaged) {
         if ($Manual -or $Fido -or $RgAdguardNewest) {
             $canGet = $RgAdguard -or $ArchiveOrg -or $Fido -or $RgAdguardNewest
-            $message = "These files are damaged (they don't match checksums.sfv) and the parity data couldn't repair them: $($script:damaged -join ', '). $(if ($canGet) { 'Delete them, then update this app again to download a good copy.' } else { 'Replace them with a good copy.' })"
+            $message = "These files are damaged (they don't match checksums.sfv) and $($script:damagedWhy): $($script:damaged -join ', '). $(if ($canGet) { 'Delete them, then update this app again to download a good copy.' } else { 'Replace them with a good copy.' })"
             Say "FAILED: $message"
             Write-Report 'failed' @{ message = $message }
             exit 1
