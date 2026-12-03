@@ -291,7 +291,7 @@ function Get-AppLog([string]$name) {
     if (-not $file) { return '' }
     $encoding = try { [Console]::OutputEncoding } catch { [Text.Encoding]::Default }
     $lines = [IO.File]::ReadAllText($file.FullName, $encoding) -split "`r`n|`n|`r" |
-        Where-Object { $_.Trim() -and $_ -notmatch '^[#\s.%0-9]*$' -and $_ -notmatch '^-{20,}$' }
+        Where-Object { $_.Trim() -and $_ -notmatch '^[#\s.%0-9]*$' -and $_ -notmatch '^-{20,}$' -and $_ -notlike 'DEBUG: *' }
     return (@($lines) | Select-Object -Last 40) -join "`n"
 }
 $badgeText = @{ updated = 'Updated'; current = 'Up to date'; final = 'Final version'; manual = 'Update by hand'; failed = 'Failed'; blocked = 'Defender blocked files'; skipped = 'No update.cmd'
@@ -487,6 +487,107 @@ $allHtml = if ($allRows.Length) {
 "@
 } else { '' }
 
+# ---------------------------------------------------------------------------------------------
+# The Debug Log, at the end of the report (folded away): everything about the run, so a copy of the report is all
+# that's needed to work out a problem: the run, the scripts that ran (git's id for each file, so its commit can be
+# found with git log --all --find-object=<id>), the PC and the drive, every problem in the apps' logs, the run's own
+# files, each app part's result and each app's whole log (with its DEBUG: lines, from _Update-App.ps1). Paths in the
+# user's own folder are shown as %USERPROFILE%
+# ---------------------------------------------------------------------------------------------
+$debug = New-Object Text.StringBuilder
+function Add-Debug([string]$text = '') { [void]$debug.AppendLine($text) }
+function Add-DebugHeading([string]$text) { Add-Debug; Add-Debug "===== $text =====" }
+# git's id for a file as the repo keeps it (with LF line endings, which the drive's copy has as CRLF)
+function Get-BlobId([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return '(not on the drive)' }
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $data = $latin.GetBytes($latin.GetString([IO.File]::ReadAllBytes($path)).Replace("`r`n", "`n"))
+    $sha = [Security.Cryptography.SHA1]::Create()
+    try {
+        $head = $latin.GetBytes("blob $($data.Length)`0")
+        [void]$sha.TransformBlock($head, 0, $head.Length, $null, 0)
+        [void]$sha.TransformFinalBlock($data, 0, $data.Length)
+        return ([BitConverter]::ToString($sha.Hash) -replace '-', '').ToLower()
+    }
+    finally { $sha.Dispose() }
+}
+# a log's lines, without curl's progress bars (redrawn with carriage returns) or the helper's dividers
+function Get-LogLines([string]$path) {
+    $encoding = try { [Console]::OutputEncoding } catch { [Text.Encoding]::Default }
+    @([IO.File]::ReadAllText($path, $encoding) -split "`r`n|`n|`r" | Where-Object { $_.Trim() -and $_ -notmatch '^[#\s.%0-9O=\-]*$' })
+}
+function Try-Debug([scriptblock]$what) { try { & $what } catch { "(couldn't be read: $($_.Exception.Message))" } }
+
+Add-Debug "USB Tool update: Debug Log"
+Add-Debug "Report made $($finished.ToString('yyyy-MM-dd HH:mm:ss')) from $DataDir"
+Add-DebugHeading 'Run'
+Add-Debug "Started $($started.ToString('yyyy-MM-dd HH:mm:ss')), finished $($finished.ToString('yyyy-MM-dd HH:mm:ss')) ($([Math]::Round(($finished - $started).TotalMinutes, 1)) min)"
+Add-Debug "Options: scripts $DoScripts, apps $DoApps, /force $(if ($env:USB_TOOL_FORCE -eq '1') { 'on' } else { 'off' }), /verify $(if ($env:USB_TOOL_VERIFY -eq '1') { 'on' } else { 'off' })"
+Add-Debug "Scripts step: $Scripts; Update-Tool updated itself: $SelfUpdate; drive stamp: '$Stamp'; stopped early: $Cancelled; apps' step ended with an error: $appsFailed"
+Add-Debug "Apps: $($apps.Count) in the report, $($plan.Count) planned, $($parts.Count) part results"
+Add-Debug ("Counts: " + (($counts.Keys | Sort-Object | ForEach-Object { "$_ $($counts[$_])" }) -join ', '))
+Add-DebugHeading 'Scripts that ran (git blob ids)'
+foreach ($script in @('Update-Tool.cmd', '_Data\Apps\_Update-App.ps1', '_Data\Apps\_Update-Apps.ps1', '_Data\Apps\_Update-Report.ps1', '_Data\Apps\_Checked-List.ps1', '_Data\Apps\_Run-Template.cmd', '_Data\Apps\_Run-Web.ps1', '_Data\Apps\_Build-App.ps1')) {
+    $path = Join-Path $Root $script
+    Add-Debug ("{0,-32} {1}{2}" -f $script, (Try-Debug { Get-BlobId $path }), $(if (Test-Path -LiteralPath $path) { "  ($((Get-Item -LiteralPath $path).LastWriteTime.ToString('yyyy-MM-dd HH:mm')))" }))
+}
+Add-DebugHeading 'PC'
+Add-Debug (Try-Debug {
+    $os = Get-CimInstance Win32_OperatingSystem
+    $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    "Windows: $($os.Caption) $($cv.DisplayVersion) (build $($cv.CurrentBuild).$($cv.UBR)), $($os.OSArchitecture); processor $env:PROCESSOR_ARCHITECTURE$(if ($env:PROCESSOR_ARCHITEW6432) { " (on $env:PROCESSOR_ARCHITEW6432)" }), $([Math]::Round($os.TotalVisibleMemorySize / 1MB, 1)) GB memory"
+})
+Add-Debug "PowerShell $($PSVersionTable.PSVersion) (.NET CLR $($PSVersionTable.CLRVersion)), report made as $([IntPtr]::Size * 8)-bit"
+Add-Debug (Try-Debug { "Language $((Get-Culture).Name), display language $((Get-UICulture).Name), console code page $([Console]::OutputEncoding.CodePage), time zone $([TimeZoneInfo]::Local.Id)" })
+Add-Debug (Try-Debug { "Admin rights: $(([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))" })
+Add-Debug (Try-Debug { "curl: $((& (Join-Path $env:SystemRoot 'System32\curl.exe') --version 2>$null | Select-Object -First 1))" })
+Add-DebugHeading 'Drive'
+Add-Debug (Try-Debug {
+    $drive = [IO.DriveInfo]([IO.Path]::GetPathRoot($Root))
+    "$Root on $($drive.Name) '$($drive.VolumeLabel)', $($drive.DriveType), $($drive.DriveFormat), $(Size $drive.TotalSize) in all, $(Size $drive.AvailableFreeSpace) free now$(if ($start -and $null -ne $start.free) { ", $(Size $start.free) at the start" })"
+})
+Add-Debug (Try-Debug { "System drive ${env:SystemDrive}: $(Size (Get-Free $env:SystemDrive)) free now$(if ($start -and $null -ne $start.systemFree) { ", $(Size $start.systemFree) at the start" })" })
+Add-Debug "Temp folder: $env:TEMP"
+# every problem any app's log mentions, with its app's log's name
+$logDir = Join-Path $DataDir 'logs'
+$logFiles = @(Get-ChildItem -LiteralPath $logDir -Filter '*.log' -File -ErrorAction SilentlyContinue | Sort-Object Name)
+$problems = foreach ($log in $logFiles) {
+    foreach ($line in (Try-Debug { Get-LogLines $log.FullName })) {
+        if ($line -match '(?i)FAILED|WARNING|curl: \(\d+\)|DEBUG: error|Exception') { "$($log.BaseName): $($line.Trim())" }
+    }
+}
+Add-DebugHeading "Problems in the apps' logs ($(@($problems).Count))"
+foreach ($line in $problems) { Add-Debug $line }
+Add-DebugHeading "The run's files ($DataDir)"
+foreach ($name in 'start.json', 'state.txt', 'apps.txt', 'plan.txt') {
+    $path = Join-Path $DataDir $name
+    Add-Debug "--- $name"
+    if (Test-Path -LiteralPath $path) { foreach ($line in (Try-Debug { Read-Lines $path })) { Add-Debug $line } } else { Add-Debug '(not there)' }
+}
+Add-DebugHeading "Results ($($parts.Count) app parts, from results.jsonl)"
+foreach ($part in $parts) { Add-Debug ($part | ConvertTo-Json -Compress -Depth 4) }
+Add-DebugHeading "Apps' logs ($($logFiles.Count), in the order they were planned)"
+foreach ($log in $logFiles) {
+    Add-Debug
+    Add-Debug "--- $($log.Name) ($($log.Length) bytes, last written $($log.LastWriteTime.ToString('HH:mm:ss')))"
+    foreach ($line in (Try-Debug { Get-LogLines $log.FullName })) { Add-Debug $line }
+}
+$debugText = $debug.ToString()
+# (the user's own folder, eg. C:\Users\<name>, as %USERPROFILE%, so the log can be passed on)
+# (also as JSON writes it, with each \ doubled, eg. in the results)
+if ($env:USERPROFILE) {
+    $debugText = [regex]::Replace($debugText, [regex]::Escape($env:USERPROFILE), '%USERPROFILE%', 'IgnoreCase')
+    $debugText = [regex]::Replace($debugText, [regex]::Escape($env:USERPROFILE.Replace('\', '\\')), '%USERPROFILE%', 'IgnoreCase')
+}
+if ($env:USERNAME) { $debugText = [regex]::Replace($debugText, '(?i)(\\\\?)Users(\\\\?)' + [regex]::Escape($env:USERNAME) + '(?=\\|\b)', '$1Users$2%USERNAME%') }
+$debugHtml = @"
+<details class="debug"><summary>Debug Log</summary>
+<p class="dim small">Everything about this run, for working out a problem with it: send this whole report file (or copy the log below). Paths in your user folder are shown as %USERPROFILE%.</p>
+<p><button type="button" class="copy" data-copy-from="debug-text">Copy debug log</button> <span class="dim small">$(Size ([Text.Encoding]::UTF8.GetByteCount($debugText)))</span></p>
+<pre id="debug-text">$(Enc $debugText)</pre>
+</details>
+"@
+
 $html = @"
 <!doctype html>
 <html lang="en">
@@ -553,6 +654,9 @@ details.attention[open] .attention-toggle .hide { display: inline; }
 details.attention > .cards { margin-top: 12px; }
 @media (max-width: 600px) { details.attention > summary { flex-wrap: wrap; gap: 10px 14px; } .attention-text { flex-basis: calc(100% - 48px); }
   .attention-count { margin-left: 48px; } .attention-toggle { margin-left: auto; } }
+details.debug { margin: 32px 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; }
+details.debug summary { cursor: pointer; font-weight: 600; font-size: 17px; }
+details.debug pre { background: var(--code); border-radius: 8px; padding: 10px 12px; margin: 6px 0 4px; font: 12px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 70vh; overflow-y: auto; }
 details.log { margin: 10px 0 4px; } details.log summary { cursor: pointer; color: var(--dim); font-size: 13px; }
 details.log pre { background: var(--code); border-radius: 8px; padding: 10px 12px; margin: 6px 0 0; font: 12px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; }
 button { font: inherit; cursor: pointer; }
@@ -589,14 +693,16 @@ $(if ($Cancelled) { "<dt>Cancelled</dt><dd>$(Enc $finished.ToString('h:mm:ss tt'
 </dl>
 $attentionHtml
 $allHtml
+$debugHtml
 <p class="dim small">Made by Update-Tool.cmd. Saved as $(Enc $report)$(if ($OutDir -and -not $OutFile) { '; each update makes its own report next to this one.' } else { ', and replaced by the next update.' })</p>
 </main>
 <script>
 document.addEventListener('click', function (e) {
   var b = e.target.closest('.copy');
   if (!b) return;
-  var text = b.getAttribute('data-copy');
-  function done() { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(function () { b.textContent = 'Copy'; b.classList.remove('done'); }, 1500); }
+  var from = b.getAttribute('data-copy-from'), label = b.textContent;
+  var text = from ? document.getElementById(from).textContent : b.getAttribute('data-copy');
+  function done() { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(function () { b.textContent = label; b.classList.remove('done'); }, 1500); }
   function fallback() { var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (x) {} document.body.removeChild(t); }
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
 });

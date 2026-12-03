@@ -141,8 +141,8 @@ function Get-Activity([object]$run) {
     }
     catch { }
     # (curl's progress bar redraws itself with carriage returns, so each piece between them is a step too; lines of
-    # dashes are the helper's dividers)
-    $last = $tail -split "[`r`n]" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*-+\s*$' } | Select-Object -Last 1
+    # dashes are the helper's dividers, and DEBUG: lines are only for the report's Debug Log)
+    $last = $tail -split "[`r`n]" | Where-Object { $_.Trim() -and $_ -notmatch '^\s*-+\s*$' -and $_ -notlike 'DEBUG: *' } | Select-Object -Last 1
     if (-not $last) { return [pscustomobject]@{ Percent = -1; Text = 'Starting' } }
     if ($last -match '^[#\s]*(\d{1,3}(?:[.,]\d)?)%\s*$') { return [pscustomobject]@{ Percent = [double]($Matches[1] -replace ',', '.'); Text = 'Downloading' } }
     if ($last -match '^\s*Downloading\s') { return [pscustomobject]@{ Percent = 0; Text = 'Downloading' } }
@@ -228,7 +228,7 @@ function Complete-App([object]$run) {
             # why: the helper's message, or the last thing update.cmd said
             $why = ($own | Where-Object { $_.status -eq 'failed' -and $_.message } | Select-Object -First 1).message
             if (-not $why) {
-                $why = (Get-Content -LiteralPath $run.Log -ErrorAction SilentlyContinue | Where-Object { $_.Trim() -and $_ -notmatch '^[#\s.%0-9]*$' } | Select-Object -Last 1)
+                $why = (Get-Content -LiteralPath $run.Log -ErrorAction SilentlyContinue | Where-Object { $_.Trim() -and $_ -notmatch '^[#\s.%0-9]*$' -and $_ -notlike 'DEBUG: *' } | Select-Object -Last 1)
             }
             Show-Line $app "FAILED$(if ($why) { ": $("$why".Trim())" })" Red $seconds
         }

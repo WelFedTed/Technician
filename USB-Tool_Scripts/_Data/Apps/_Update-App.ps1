@@ -262,6 +262,10 @@ function New-StagingPath([string]$kind) { Join-Path (Get-StagingFolder) ("USB-To
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Say([string]$message) { Write-Host $message }
+# details for the Debug Log at the end of Update-Tool's report (see _Update-Report.ps1): what was asked of each website
+# and what came back, and why each decision was made. Update-Tool's progress line and the report's cards leave out
+# these DEBUG: lines
+function Dbg([string]$message) { Write-Host "DEBUG: $message" }
 
 function Get-Sha256([string]$path) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -277,6 +281,7 @@ function Get-Sha256([string]$path) {
 function Get-Text([string]$address, [string]$cookieJar) {
     $jarArgs = if ($cookieJar) { @('-c', $cookieJar) } else { @() }
     $text = & $curl -g -sSL --fail --retry 2 --connect-timeout 20 -A $userAgent @jarArgs $address | Out-String
+    Dbg "GET $address -> $(if ($LASTEXITCODE -eq 0) { "$($text.Length) characters" } else { "curl exit code $LASTEXITCODE" })"
     if ($LASTEXITCODE -ne 0) { throw "Couldn't load $address (curl exit code $LASTEXITCODE)" }
     return $text
 }
@@ -772,6 +777,7 @@ function Get-Download([string]$address, [string]$outFile) {
     if ($Referer) { $curlArgs += @('-e', $Referer) }
     $curlArgs += Get-CookieArgs $address
     $finalUrl = & $curl -g @curlArgs $address
+    Dbg "download $address -> curl exit code $LASTEXITCODE, ended at $($finalUrl | Select-Object -Last 1), $(if (Test-Path -LiteralPath $outFile) { (Get-Item -LiteralPath $outFile).Length } else { 0 }) bytes"
     if ($LASTEXITCODE -ne 0) { throw "Download failed (curl exit code $LASTEXITCODE): $address" }
     return [Uri]::UnescapeDataString(($finalUrl | Select-Object -Last 1).Split('?')[0])
 }
@@ -945,6 +951,7 @@ function Get-RemoteStamp([string]$address) {
     $ErrorActionPreference = 'Continue'
     try { $out = & $curl -g @curlArgs $address 2>$null }
     finally { $ErrorActionPreference = $savedPreference }
+    Dbg "stamp of $address (ETag|Last-Modified|size) -> curl exit code $LASTEXITCODE, '$(($out | Out-String).Trim())'"
     if ($LASTEXITCODE -ne 0) { return '' }
     $stamp = ($out | Out-String).Trim()
     if (($stamp -replace '\|', '').Trim()) { return $stamp }
@@ -1652,10 +1659,11 @@ function Test-AppIntegrity {
     $last = "$(Get-Verified)"
     $lastDate = [datetime]::MinValue
     $due = $env:USB_TOOL_VERIFY -eq '1' -or -not [datetime]::TryParseExact($last, 'yyyy-MM-dd', $null, 'None', [ref]$lastDate) -or $lastDate -lt (Get-Date).Date.AddDays(-30)
+    Dbg "damaged-file check: last verified '$last', due: $due"
     if (-not $due) { return }
     Say "Checking its files against checksums.sfv$(if ($last) { " (last checked $last)" })..."
     $bad = @(Find-DamagedFiles)
-    if (-not $bad) { Set-Verified; return }
+    if (-not $bad) { Dbg 'damaged-file check: every file matches checksums.sfv (or was changed on purpose since)'; Set-Verified; return }
     Say "These files are damaged (they don't match checksums.sfv): $($bad -join ', ')"
     $parity = Join-Path $AppDir 'parity.par2'
     if (Test-Path -LiteralPath $parity) {
@@ -1858,6 +1866,7 @@ trap {
 function Write-Report([string]$status, [hashtable]$more = @{}) {
     # (noted even when there's no report to write: it's how the finally block knows the update wasn't stopped)
     $script:reported = $true
+    Dbg "result: $status$(if ($more.message) { " ($($more.message))" }) after $([Math]::Round(((Get-Date) - $script:startTime).TotalSeconds, 1)) s, $($script:downloadedBytes) bytes downloaded$(if ($script:repairedNote) { "; $($script:repairedNote)" })"
     # (and this app's check, for "checked today": a failure, or Defender blocking files, is tried again next time)
     # (not when a download it tried failed, eg. rg-adguard's: that's tried again on the next run)
     if (-not $CheckOnly) { if ($status -in @('current', 'updated', 'manual', 'final') -and -not $script:tryAgain) { Set-Checked $status } else { Clear-Checked } }
@@ -1906,6 +1915,10 @@ function Write-Report([string]$status, [hashtable]$more = @{}) {
 
 Say $Name
 Say ('-' * 100)
+Dbg "helper: $PSCommandPath; PowerShell $($PSVersionTable.PSVersion) ($([IntPtr]::Size * 8)-bit); started $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))"
+$dbgOptions = foreach ($p in $PSBoundParameters.GetEnumerator()) { if ($p.Value -is [switch]) { '-' + $p.Key } elseif ($p.Key -eq 'Password') { '-Password (set)' } else { '-' + $p.Key + ' "' + $p.Value + '"' } }
+Dbg ('options: ' + ($dbgOptions -join ' '))
+Dbg "USB_TOOL_FORCE=$env:USB_TOOL_FORCE USB_TOOL_VERIFY=$env:USB_TOOL_VERIFY; app folder: $(if (Test-Path -LiteralPath $AppDir) { ((Get-ChildItem -LiteralPath $AppDir -Force -ErrorAction SilentlyContinue | ForEach-Object { if ($_.PSIsContainer) { "$($_.Name)\" } else { "$($_.Name) ($($_.Length) bytes)" } }) -join ', ') } else { 'not there yet' })"
 
 # -Rechecksum: the app's files were changed by another script (see the usage at the top)
 if ($Rechecksum) {
@@ -2521,6 +2534,7 @@ if (-not $CheckOnly) {
 # (nor one whose last update was stopped while it replaced the files: update-in-progress.txt is still there)
 if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly -and -not $script:redownload -and -not (Test-Path -LiteralPath (Join-Path $AppDir $inProgressName))) {
     $checked = "$(Get-Checked)"
+    Dbg "checked today list: '$checked'"
     if ($checked -match '^(\d{4}-\d{2}-\d{2})\|(current|updated|manual|final)$' -and $Matches[1] -eq (Get-Date).ToString('yyyy-MM-dd')) {
         $last = $Matches[2]
         if ($last -eq 'manual') {
@@ -2549,6 +2563,7 @@ if ($Final -and -not $CheckOnly -and -not $script:redownload) {
     $finalHere = $finalRecord -and $finalRecord -notmatch '(?m)^blocked=' -and -not (Test-Path -LiteralPath (Join-Path $AppDir $inProgressName)) -and
         -not @(@($Url, $Url86, $UrlArm) | Where-Object { $_ -and $finalLines -cnotcontains "link=$_" }) -and
         -not @(@($Into, $Into86, $IntoArm) | Where-Object { $_ -and -not (Get-ChildItem -LiteralPath (Join-Path $AppDir $_) -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1) })
+    Dbg "final version: on this USB and complete: $([bool]$finalHere)"
     if ($finalHere) {
         Repair-Checksums
         Say 'Already on this USB: its final version, which is never updated, so it isn''t checked for updates'
@@ -2900,6 +2915,7 @@ try {
         if ($job86) { $jobs += $job86 }
         if ($jobArm) { $jobs += $jobArm }
     }
+    foreach ($job in $jobs) { Dbg "download job: into '$($job.Into)', link '$($job.Link)', save as '$($job.SaveAs)', MajorGeeks '$($job.Mirror)'$(if ($job.MirrorWhy) { ", original failed: $($job.MirrorWhy)" })" }
     # (a winget package's version is part of what's recorded, as some vendors' links don't change between versions)
     $wingetKey = if ($Winget) { "winget=$Winget $script:wingetListed" } else { '' }
 
@@ -2970,12 +2986,14 @@ try {
     # (a site's address doesn't change when its files do, so it's always copied and compared)
     # (whole lines are compared, so eg. winget's "1.2" isn't taken as the "1.2.3" recorded)
     $oldLines = @($oldRecord -split "`r?`n")
+    Dbg "version file: '$($versionFile.Name)'; its record: $(if ($oldRecord) { ($oldLines | Where-Object { $_ }) -join ' | ' } else { '(none, or not used this time)' })"
     # (fixed links, and links found on a page that always lead to the newest file (-StampCheck, eg. Microsoft's fwlinks),
     #  are checked by the server's ETag / date / size, as the link itself doesn't change when the file does)
     $stamped = [bool]($Url -or $StampCheck)
     if (-not $stamped -and -not $Site -and $oldRecord -and (-not $wingetKey -or $oldLines -ccontains $wingetKey)) {
         # (a download whose link couldn't be found is got from MajorGeeks, so it's never unchanged)
         $unchanged = @($jobs | Where-Object { $_.Link -and $oldLines -ccontains "link=$($_.Link)" }).Count -eq $jobs.Count
+        Dbg "links unchanged since the last update: $unchanged"
         if ($unchanged -and (Test-AppFiles $jobs)) {
             Add-DataFolder $jobs
             Repair-OldVersionName $versionFile
@@ -2990,6 +3008,7 @@ try {
     foreach ($job in $jobs) { $job | Add-Member -NotePropertyName Stamp -NotePropertyValue $(if ($stamped -and $job.Link) { Get-RemoteStamp $job.Link } else { '' }) }
     if ($stamped -and $oldRecord) {
         $unchanged = @($jobs | Where-Object { Test-SameStamp $_.Stamp $oldRecord }).Count -eq $jobs.Count
+        Dbg "server stamps unchanged since the last update: $unchanged (now: $(($jobs | ForEach-Object { "'$($_.Stamp)'" }) -join ', '))"
         if ($unchanged -and (Test-AppFiles $jobs)) {
             Add-DataFolder $jobs
             Repair-OldVersionName $versionFile
@@ -3213,6 +3232,9 @@ try {
 }
 catch {
     $message = $_.Exception.Message
+    Dbg "error: [$($_.Exception.GetType().FullName)] $message"
+    Dbg "error at: $(($_.InvocationInfo.PositionMessage -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' / ')"
+    Dbg "error call stack: $(($_.ScriptStackTrace -split "`r?`n") -join ' <- ')"
     if (Test-DefenderBlock $_) {
         $message = 'Windows Defender blocked a file in this app as unwanted software (common for password-recovery and repair tools). ' +
             "Add a Defender exclusion for this app folder and $(Get-StagingFolder), or update it by hand."
