@@ -11,12 +11,16 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem .NET Framework 4.8 (2019) is final: it was replaced by 4.8.1, which this USB has as its own app
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
+
 rem Installer (the offline installer, for Windows 7 SP1, 8.1 and older Windows 10 (4.8.1 needs Windows 10 20H2 or later))
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name ".NET Framework 4.8" ^
     -Page "https://dotnet.microsoft.com/download/dotnet-framework/net48" ^
     -Url "https://go.microsoft.com/fwlink/?linkid=2088631" -SaveAs "ndp48-x86-x64-allos-enu.exe" -Into "x86" ^
-    -Clean
+    -Clean -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause

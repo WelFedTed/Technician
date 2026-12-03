@@ -1854,6 +1854,27 @@ function Repair-OldVersionName($file) {
     Write-Parity
 }
 
+# -Final: a link changed in update.cmd whose server stamp shows the same file is written into the version file,
+# so the next run takes the final-version shortcut instead of asking the server again
+function Update-RecordedLinks($jobs) {
+    $file = Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $file) { return }
+    $lines = @([IO.File]::ReadAllLines($file.FullName))
+    $at = @(for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -like 'link=*') { $i } })
+    $links = @($jobs | ForEach-Object { "link=$($_.Link)" })
+    # (only when each download has its own link line, in the same order as they're written)
+    if ($at.Count -ne $links.Count) { Dbg "recorded links not updated: $($at.Count) link lines, $($links.Count) downloads"; return }
+    $changed = $false
+    for ($k = 0; $k -lt $at.Count; $k++) {
+        if ($lines[$at[$k]] -cne $links[$k]) { $lines[$at[$k]] = $links[$k]; $changed = $true }
+    }
+    if (-not $changed) { return }
+    [IO.File]::WriteAllLines($file.FullName, [string[]]$lines)
+    Dbg "recorded links updated in $($file.Name): $($links -join ', ')"
+    Write-Checksums
+    Write-Parity
+}
+
 # ---------------------------------------------------------------------------------------------
 # Update-Tool's report
 # ---------------------------------------------------------------------------------------------
@@ -3030,6 +3051,7 @@ try {
         if ($unchanged -and (Test-AppFiles $jobs)) {
             Add-DataFolder $jobs
             Repair-OldVersionName $versionFile
+            if ($Final) { Update-RecordedLinks $jobs }
             Repair-Checksums
             Say "Already up to date"
             Write-Report 'current'

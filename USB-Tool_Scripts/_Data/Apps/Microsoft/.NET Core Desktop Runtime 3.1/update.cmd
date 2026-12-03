@@ -11,13 +11,18 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem .NET Core 3.1 reached end of support on 13 December 2022, and 3.1.32 is its final version (Microsoft's .NET
+rem release list, builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json, shows it as end of life)
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
+
 rem Installer (out of support since December 2022, but apps built for it still need it; it includes the .NET Runtime; its last version)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name ".NET Core Desktop Runtime 3.1" ^
     -Page "https://dotnet.microsoft.com/download/dotnet/3.1" ^
     -Url "https://download.visualstudio.microsoft.com/download/pr/b92958c6-ae36-4efa-aafe-569fced953a5/1654639ef3b20eb576174c1cc200f33a/windowsdesktop-runtime-3.1.32-win-x64.exe" -Into "x64" ^
     -Url86 "https://download.visualstudio.microsoft.com/download/pr/3f353d2c-0431-48c5-bdf6-fbbe8f901bb5/542a4af07c1df5136a98a1c2df6f3d62/windowsdesktop-runtime-3.1.32-win-x86.exe" -Into86 "x86" ^
-    -VersionFromUrl -Clean
+    -VersionFromUrl -Clean -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause

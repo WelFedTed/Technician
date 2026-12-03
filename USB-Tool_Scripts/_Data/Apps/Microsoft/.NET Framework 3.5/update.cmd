@@ -11,12 +11,16 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem .NET Framework 3.5 SP1 (2008) is the final 3.5 release: Microsoft only ships its fixes through Windows Update
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
+
 rem Installer (the full installer (includes 2.0 and 3.0), for older apps; on Windows 8 and later it turns on the Windows feature instead, which downloads it from Windows Update)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name ".NET Framework 3.5 SP1" ^
     -Page "https://dotnet.microsoft.com/download/dotnet-framework/net35-sp1" ^
     -Url "https://download.microsoft.com/download/2/0/e/20e90413-712f-438c-988e-fdaa79a8ac3d/dotnetfx35.exe" -Into "x86" ^
-    -Clean
+    -Clean -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause

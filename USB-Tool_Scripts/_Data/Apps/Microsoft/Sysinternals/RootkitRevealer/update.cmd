@@ -11,13 +11,17 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem RootkitRevealer 1.71 (2006) is final: Sysinternals no longer develops it
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
+
 rem Portable
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\..\_Update-App.ps1" -AppDir "%~dp0Portable" ^
     -Name "RootkitRevealer" ^
     -Page "https://learn.microsoft.com/en-us/sysinternals/downloads/rootkit-revealer" ^
     -Url "https://download.sysinternals.com/files/RootkitRevealer.zip" -Into "x86" ^
     -Extract -Clean ^
-    -MajorGeeks "microsoft_sysinternals_rootkit_revealer"
+    -MajorGeeks "microsoft_sysinternals_rootkit_revealer" -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause

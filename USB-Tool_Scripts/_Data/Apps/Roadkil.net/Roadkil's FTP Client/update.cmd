@@ -11,13 +11,18 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem Roadkil.net's tools haven't been updated in many years (Unstoppable Copier 5.2, its best-known tool, is from 2010),
+rem so the version here is treated as its final version
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
+
 rem Portable
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Portable" ^
     -Name "Roadkil's FTP Client" ^
     -Page "https://roadkil.net/program.php?ProgramID=16&Action=NewOSID&DownloadVersion=12&Installer=NO" ^
     -Link "download\.php\?FileID=(\d+)&(?:amp;)?ProgramID=16\b" ^
     -UrlFormat "https://roadkil.net/download.php?FileID={0}&ProgramID=16" -SaveAs "ftp.exe" -Into "x86" ^
-    -Clean
+    -Clean -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause

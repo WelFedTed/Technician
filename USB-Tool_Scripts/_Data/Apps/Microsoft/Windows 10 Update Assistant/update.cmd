@@ -11,11 +11,16 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem Windows 10 reached end of support on 14 October 2025, and 22H2 (what this assistant installs) is its final
+rem version
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
+
 rem Portable
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Portable" -MoveFrom "%~dp0." ^
     -Name "Windows 10 Update Assistant" ^
     -Url "https://go.microsoft.com/fwlink/?LinkID=799445" ^
-    -Into "x86" -Clean
+    -Into "x86" -Clean -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause

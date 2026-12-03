@@ -11,12 +11,16 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem The Final Fantasy XV Windows Edition Benchmark (2018) was made once for the game's release and is never updated
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
+
 rem Installer
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Final Fantasy XV Windows Edition Benchmark (installer, about 4 GB)" ^
     -Url "http://gdl.square-enix.com/ffxv/windows/benchmark/ffxvbench_installer.zip" ^
     -Extract -Flatten -Into "x64" -Clean ^
-    -MajorGeeks "final_fantasy_xv_benchmark"
+    -MajorGeeks "final_fantasy_xv_benchmark" -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause

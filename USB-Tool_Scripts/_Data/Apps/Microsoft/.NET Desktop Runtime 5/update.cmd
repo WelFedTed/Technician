@@ -11,14 +11,20 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem .NET 5 reached end of support on 10 May 2022, and 5.0.17 is its final version (Microsoft's .NET release list,
+rem builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json, shows it as end of life). So these are
+rem its 5.0.17 files (a USB with an earlier 5.0 update gets them once, as the links changed)
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
+
 rem Installer (out of support since May 2022, but apps built for it still need it; it includes the .NET Runtime; its last version)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name ".NET Desktop Runtime 5" ^
-    -Page "https://builds.dotnet.microsoft.com/dotnet/release-metadata/5.0/releases.json" ^
-    -Link "https://[\w./-]+/windowsdesktop-runtime-5\.0\.\d+-win-x64\.exe" -Into "x64" ^
-    -Link86 "https://[\w./-]+/windowsdesktop-runtime-5\.0\.\d+-win-x86\.exe" -Into86 "x86" ^
-    -LinkArm "https://[\w./-]+/windowsdesktop-runtime-5\.0\.\d+-win-arm64\.exe" -IntoArm "ARM64" ^
-    -VersionFromUrl -Clean
+    -Page "https://dotnet.microsoft.com/download/dotnet/5.0" ^
+    -Url "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/5.0.17/windowsdesktop-runtime-5.0.17-win-x64.exe" -Into "x64" ^
+    -Url86 "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/5.0.17/windowsdesktop-runtime-5.0.17-win-x86.exe" -Into86 "x86" ^
+    -UrlArm "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/5.0.17/windowsdesktop-runtime-5.0.17-win-arm64.exe" -IntoArm "ARM64" ^
+    -VersionFromUrl -Clean -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause

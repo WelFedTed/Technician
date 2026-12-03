@@ -11,11 +11,15 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem iMazing 2 was replaced by iMazing 3 (which this USB has as its own app), so this link gives its final 2.x version
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
+
 rem Installer
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "iMazing 2" ^
     -Url "https://downloads.imazing.com/windows/iMazing/iMazing2forWindows.exe" ^
-    -SaveAs "iMazing2forWindows.exe" -Into "x64"
+    -SaveAs "iMazing2forWindows.exe" -Into "x64" -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause

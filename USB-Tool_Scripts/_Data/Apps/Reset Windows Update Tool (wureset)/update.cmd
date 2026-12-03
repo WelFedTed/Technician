@@ -11,12 +11,17 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem Reset Windows Update Tool is no longer maintained (its GitHub repository was archived), so v11.1.0 (April 2023)
+rem is its final version
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
+
 rem Portable
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Portable" -MoveFrom "%~dp0." ^
     -Name "Reset Windows Update Tool" ^
     -GitHub "ManuelGil/Reset-Windows-Update-Tool" ^
     -Asset "^Portable\.zip$" ^
-    -Extract -Into "x64" -Clean
+    -Extract -Into "x64" -Clean -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause
