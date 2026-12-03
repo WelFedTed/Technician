@@ -20,9 +20,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -A
     -MajorGeeks "snappy_driver_installer_origin:ZIP"
 call :result
 
-rem Driverpacks and indexes: SDIO's own updater downloads them (by BitTorrent) next to its exe, its
-rem del_old_driverpacks.bat deletes the ones newer ones replace, old SDIO exes are deleted, and the checksums and
-rem parity data are written again (see update-drivers.ps1)
+rem Driverpacks and indexes: aria2 downloads them from SDIO's update torrent (by BitTorrent and from its webseed) next
+rem to SDIO's exe, with SDIO's own updater as the fallback; its del_old_driverpacks.bat deletes the ones newer ones
+rem replace, old SDIO exes are deleted, and the checksums and parity data are written again (see update-drivers.ps1)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0update-drivers.ps1"
 call :result
 
