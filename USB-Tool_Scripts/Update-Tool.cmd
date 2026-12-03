@@ -43,10 +43,12 @@ rem ----------------------------------------------------------------------------
 	rem      If the update is stopped early (Ctrl+C, or closing the window), the report is still made, saying
 	rem      where it stopped and which apps weren't tried: a batch file can't run anything once it's stopped,
 	rem      so a hidden watcher makes it once the run lets go of running.lock in the run's folder
-	rem Usage: Update-Tool.cmd [/scripts ^| /apps] [/force]   (no argument, or both /scripts and /apps = update both; an
+	rem Usage: Update-Tool.cmd [/scripts ^| /apps] [/force] [/verify]   (no argument, or both /scripts and /apps = update both; an
 	rem   option it doesn't know, eg. a typing mistake, stops it before anything's done)
 	rem   /force (or -force): every app is checked again, even if it was already checked today (normally a second run
 	rem   the same day counts each app as it was then, without asking any website, so it's quick)
+	rem   /verify (or -verify): every app's files are checked against its checksums.sfv now (normally each app's are
+	rem   checked every 30 days; a damaged file is repaired from the parity data, or else the app is downloaded again)
 	rem Files on the drive that aren't in the repo (eg. the apps themselves) are never deleted
 	rem Scripts on the drive are overwritten with the repo version, so make local changes in the repo
 	rem .gitkeep files (which only make git keep otherwise-empty folders) are not copied to the drive
@@ -88,6 +90,7 @@ rem ----------------------------------------------------------------------------
 	set "doScripts=1"
 	set "doApps=1"
 	set "force=0"
+	set "verify=0"
 	rem (/restarted is added by this script itself, when it has just replaced itself with a newer version and restarted)
 	set "restarted=0"
 	rem (in any order, eg. "/apps /force"; /scripts or /apps alone does just that part, both do both)
@@ -100,6 +103,8 @@ rem ----------------------------------------------------------------------------
 		if /i "%%~A" == "/apps" ( set "onlyApps=1" & set "known=1" )
 		if /i "%%~A" == "/force" ( set "force=1" & set "known=1" )
 		if /i "%%~A" == "-force" ( set "force=1" & set "known=1" )
+		if /i "%%~A" == "/verify" ( set "verify=1" & set "known=1" )
+		if /i "%%~A" == "-verify" ( set "verify=1" & set "known=1" )
 		if /i "%%~A" == "/restarted" ( set "restarted=1" & set "known=1" )
 		if "!known!" == "0" set "unknown=!unknown! %%~A"
 	)
@@ -108,13 +113,16 @@ rem ----------------------------------------------------------------------------
 	rem (an option it doesn't know, eg. /froce for /force, stops it: rather than an hours-long run that isn't what was meant)
 	if defined unknown (
 		echo Update-Tool.cmd doesn't know this option:!unknown!
-		echo Usage: Update-Tool.cmd [/scripts ^| /apps] [/force]
+		echo Usage: Update-Tool.cmd [/scripts ^| /apps] [/force] [/verify]
 		pause
 		exit /b 1
 	)
 	rem (each app's update.cmd, and so _Update-App.ps1, gets it from here: 1 = ignore "already checked today")
 	set "USB_TOOL_FORCE=%force%"
 	if "%force%" == "1" echo /force: apps already checked today are checked again
+	rem (and 1 = check every app's files against its checksums.sfv now, not just every 30 days)
+	set "USB_TOOL_VERIFY=%verify%"
+	if "%verify%" == "1" echo /verify: every app's files are checked against its checksums.sfv
 
 	set "scriptsResult=skipped"
 	rem (1: this run is the newer Update-Tool.cmd that replaced the old one at the start, for the report)

@@ -101,6 +101,11 @@
 #                                     signer's name contains this (eg. "O=Microsoft Corporation"), or it isn't used
 #                                     and the update fails: for copies kept by someone else (eg. the Internet
 #                                     Archive's), checked with -Hash as well
+#   -Final                            this download is the app's final version (eg. a discontinued app's last release,
+#                                     kept by the Internet Archive and pinned with -Hash): once it's on the USB it isn't
+#                                     checked for updates at all, and Update-Tool's report shows it as "Final version"
+#                                     (as it does -Manual -NoUpdates apps once they're saved). Changing its -Url gets it
+#                                     again
 #   -Extract                          unzip it (.zip, .7z or .rar)
 #     -Sfx                            with -Extract: the download is a self-extracting 7-Zip (or RAR / zip) .exe (eg. Kdenlive's
 #                                     standalone build), unpacked like a .7z instead of being run
@@ -155,6 +160,10 @@
 # Or, after another script has changed the app's files (eg. SDIO's update-drivers.ps1, which updates its driverpacks):
 #   -Rechecksum                       only write checksums.sfv and the parity data again for -AppDir (with -Name)
 #
+# Damaged files: every 30 days (every run with USB_TOOL_VERIFY=1, eg. Update-Tool.cmd /verify), an app's files are
+# checked against its checksums.sfv before anything else (see Test-AppIntegrity). A damaged one is repaired from the
+# parity data; when that can't be done, the app is downloaded again, or one saved by hand is reported as failed
+#
 # Exit codes: 0 = updated or already up to date, 1 = failed, 2 = needs a manual update,
 #             3 = updated, but Windows Defender blocked some files
 
@@ -166,7 +175,7 @@ param(
     [string]$UrlFormat, [string]$UrlFormat86, [string]$UrlFormatArm, [string]$Page86, [string]$PageArm,
     [string]$GitHub, [string]$Asset, [string]$Asset86, [string]$AssetArm,
     [string]$Winget, [string]$WingetType, [string]$WingetScope,
-    [switch]$Manual, [switch]$NoUpdates, [string]$Note, [string]$Action, [string]$ActionText, [string]$RgAdguard, [string]$ArchiveOrg, [string]$SavedName,
+    [switch]$Manual, [switch]$NoUpdates, [switch]$Final, [string]$Note, [string]$Action, [string]$ActionText, [string]$RgAdguard, [string]$ArchiveOrg, [string]$SavedName,
     [string]$SaveAs, [string]$SaveAs86, [string]$SaveAsArm, [string]$Hash, [string]$Hash86, [string]$HashArm, [string]$Signer,
     [switch]$Extract, [switch]$Sfx, [switch]$Paf, [string]$Into, [string]$Into86, [string]$IntoArm,
     [switch]$Flatten, [switch]$Clean, [string]$Keep, [string]$DataFolder,
@@ -1563,6 +1572,8 @@ function Write-Checksums {
     # list, and the next run writes them; see Repair-Checksums)
     [IO.File]::WriteAllLines($temp, [string[]]$lines)
     Move-Item -LiteralPath $temp -Destination $sfv -Force
+    # (the files were just read for these checksums, so they count as checked: see Test-AppIntegrity)
+    if (-not $CheckOnly) { Set-Verified }
 }
 
 # checksums and parity data that are missing (an update stopped while writing them, or they were deleted):
@@ -1577,6 +1588,9 @@ function Repair-Checksums {
     Write-Parity
 }
 
+# par2cmdline-turbo, for making the parity data (Write-Parity) and repairing files from it (Test-AppIntegrity)
+function Get-Par2 { Get-Tool 'par2-turbo.exe' 'https://github.com/animetosho/par2cmdline-turbo/releases/download/v1.5.0/par2cmdline-turbo-1.5.0-win-x64.zip' -Zipped -InZip 'par2.exe' }
+
 function Write-Parity {
     Get-ChildItem -LiteralPath $AppDir -Filter '*.par2' -File | Remove-Item -Force
     # par2cmdline-turbo: par2cmdline with much faster maths (about 11x here), making the same parity data
@@ -1584,7 +1598,7 @@ function Write-Parity {
     # (cached as par2-turbo.exe, so PCs that cached the original par2cmdline's par2.exe get this one)
     # (when par2 can't be got, eg. GitHub blocked on this PC, there's just no parity data this time, rather than an
     # update that has worked being called failed: Repair-Checksums makes it on a later run)
-    try { $par2 = Get-Tool 'par2-turbo.exe' 'https://github.com/animetosho/par2cmdline-turbo/releases/download/v1.5.0/par2cmdline-turbo-1.5.0-win-x64.zip' -Zipped -InZip 'par2.exe' }
+    try { $par2 = Get-Par2 }
     catch { Say "WARNING: couldn't get par2, so there's no parity data this time: $($_.Exception.Message)"; return }
     # (5000 blocks, or 4 per file for a download with more than 1250 files: PAR2 needs at least one block per file,
     # and with few spare blocks they get so big that the parity data outgrows the app; it allows up to 32768)
@@ -1606,6 +1620,73 @@ function Write-Parity {
         }
     }
     finally { Pop-Location }
+}
+
+# Damaged files (see the usage at the top): the files in checksums.sfv whose CRC32 no longer matches, or that are
+# missing. A file changed since the checksums were written (its date is newer, eg. an app's settings saved, or a disc
+# replaced by hand) was changed on purpose, so it isn't counted: damage on the drive doesn't change a file's date.
+# With $only, just those files. Returns their paths, from the app folder
+function Find-DamagedFiles([string[]]$only) {
+    $sfv = Join-Path $AppDir 'checksums.sfv'
+    # (2 seconds' leeway: FAT32 and exFAT keep file times to 2 seconds)
+    $written = (Get-Item -LiteralPath $sfv -Force).LastWriteTimeUtc.AddSeconds(2)
+    Initialize-Crc32
+    foreach ($line in [IO.File]::ReadAllLines($sfv)) {
+        if ($line -notmatch '^(.+?)\s+([0-9A-Fa-f]{8})\s*$') { continue }
+        $path = $Matches[1]; $crc = $Matches[2]
+        if ($only -and $only -notcontains $path) { continue }
+        $file = Get-Item -LiteralPath (Join-Path $AppDir $path) -Force -ErrorAction SilentlyContinue
+        if (-not $file) { $path; continue }
+        if ($file.LastWriteTimeUtc -gt $written) { continue }
+        try { $got = [UsbToolCrc32]::OfFile($file.FullName) }
+        catch { Say "WARNING: couldn't read $path to check it: $($_.Exception.Message)"; continue }
+        if ($got -ne $crc) { $path }
+    }
+}
+# every 30 days (or with USB_TOOL_VERIFY=1, every run), checks the app's files against its checksums.sfv; a damaged
+# one is repaired from the parity data when it can be. Otherwise $script:damaged lists the files still damaged (and the
+# caller downloads the app again, or reports it). A repair is noted for Update-Tool's report ($script:repairedNote)
+function Test-AppIntegrity {
+    $sfv = Join-Path $AppDir 'checksums.sfv'
+    if (-not (Test-Path -LiteralPath $sfv)) { return }
+    $last = "$(Get-Verified)"
+    $lastDate = [datetime]::MinValue
+    $due = $env:USB_TOOL_VERIFY -eq '1' -or -not [datetime]::TryParseExact($last, 'yyyy-MM-dd', $null, 'None', [ref]$lastDate) -or $lastDate -lt (Get-Date).Date.AddDays(-30)
+    if (-not $due) { return }
+    Say "Checking its files against checksums.sfv$(if ($last) { " (last checked $last)" })..."
+    $bad = @(Find-DamagedFiles)
+    if (-not $bad) { Set-Verified; return }
+    Say "These files are damaged (they don't match checksums.sfv): $($bad -join ', ')"
+    $parity = Join-Path $AppDir 'parity.par2'
+    if (Test-Path -LiteralPath $parity) {
+        Say 'Repairing them from the parity data...'
+        # (each repaired file gets its date back, or a missing one the checksums' date: par2 writes them anew, and a file
+        # dated after the checksums counts as changed on purpose, so later damage to it wouldn't be found)
+        $dates = @{}
+        foreach ($path in $bad) { $was = Get-Item -LiteralPath (Join-Path $AppDir $path) -Force -ErrorAction SilentlyContinue; $dates[$path] = if ($was) { $was.LastWriteTimeUtc } else { (Get-Item -LiteralPath $sfv -Force).LastWriteTimeUtc } }
+        try {
+            $par2 = Get-Par2
+            Push-Location -LiteralPath $AppDir
+            try { & $par2 r -q parity.par2 | Out-Null } finally { Pop-Location }
+        }
+        catch { Say "WARNING: couldn't run par2 to repair them: $($_.Exception.Message)" }
+        # (par2 keeps each damaged file it replaced, as <name>.1: not needed once it's repaired)
+        foreach ($path in $bad) {
+            Remove-Item -LiteralPath "$(Join-Path $AppDir $path).1" -Force -ErrorAction SilentlyContinue
+            $now = Get-Item -LiteralPath (Join-Path $AppDir $path) -Force -ErrorAction SilentlyContinue
+            if ($now) { try { $now.LastWriteTimeUtc = $dates[$path] } catch { } }
+        }
+        $left = @(Find-DamagedFiles $bad)
+        if (-not $left) {
+            Say 'Repaired: they match checksums.sfv again'
+            $script:repairedNote = "repaired from the parity data: $($bad -join ', ')"
+            Set-Verified
+            return
+        }
+        Say "The parity data couldn't repair $(if ($left.Count -eq $bad.Count) { 'them' } else { $left -join ', ' })"
+        $bad = $left
+    }
+    $script:damaged = $bad
 }
 
 # build folder names; an app uses one or more of these
@@ -1779,7 +1860,7 @@ function Write-Report([string]$status, [hashtable]$more = @{}) {
     $script:reported = $true
     # (and this app's check, for "checked today": a failure, or Defender blocking files, is tried again next time)
     # (not when a download it tried failed, eg. rg-adguard's: that's tried again on the next run)
-    if (-not $CheckOnly) { if ($status -in @('current', 'updated', 'manual') -and -not $script:tryAgain) { Set-Checked $status } else { Clear-Checked } }
+    if (-not $CheckOnly) { if ($status -in @('current', 'updated', 'manual', 'final') -and -not $script:tryAgain) { Set-Checked $status } else { Clear-Checked } }
     if (-not $env:USB_TOOL_REPORT -or $CheckOnly) { return }
     try {
         $type = Split-Path -Leaf $AppDir
@@ -1806,7 +1887,7 @@ function Write-Report([string]$status, [hashtable]$more = @{}) {
             version = $now.Version; built = $now.Built; oldVersion = $before.Version; oldBuilt = $before.Built
             seconds = [Math]::Round(((Get-Date) - $script:startTime).TotalSeconds, 1); downloaded = $script:downloadedBytes
             source = $source; note = $Note; action = $Action; actionText = $ActionText; message = ''; blocked = @()
-            mirror = @($script:mirrorNotes)
+            mirror = @($script:mirrorNotes); repaired = $script:repairedNote
         }
         foreach ($key in $more.Keys) { $record[$key] = $more[$key] }
         $line = ([pscustomobject]$record | ConvertTo-Json -Compress -Depth 3) + "`r`n"
@@ -2410,6 +2491,27 @@ function Save-IsoVersion([string]$build, [string]$note, [string]$named, [string]
     [IO.File]::WriteAllText((Join-Path $AppDir $name), ($lines -join "`r`n"))
 }
 
+# Damaged files (see the usage at the top): checked every 30 days, before anything else; a file the parity data can't
+# repair means downloading the app again, or, for one saved by hand (or an ISO, which is kept rather than downloaded
+# again when there's a copy here), a failure to report, so it's replaced
+$script:repairedNote = ''
+$script:damaged = @()
+$script:redownload = $false
+if (-not $CheckOnly) {
+    try { Test-AppIntegrity }
+    catch { Say "WARNING: couldn't check its files against checksums.sfv: $($_.Exception.Message)" }
+    if ($script:damaged) {
+        if ($Manual -or $Fido -or $RgAdguardNewest) {
+            $canGet = $RgAdguard -or $ArchiveOrg -or $Fido -or $RgAdguardNewest
+            $message = "These files are damaged (they don't match checksums.sfv) and the parity data couldn't repair them: $($script:damaged -join ', '). $(if ($canGet) { 'Delete them, then update this app again to download a good copy.' } else { 'Replace them with a good copy.' })"
+            Say "FAILED: $message"
+            Write-Report 'failed' @{ message = $message }
+            exit 1
+        }
+        Say 'So downloading it again...'
+        $script:redownload = $true
+    }
+}
 # Checked today: every app's last check (its date, and whether it was up to date, updated, or left to be updated by
 # hand) is kept in one list, the USB tool's _Data\Checked.csv (kept apart from the apps' own files so their checksums
 # aren't touched). An app already checked today is counted as it was then, without asking any website, so
@@ -2417,9 +2519,9 @@ function Save-IsoVersion([string]$build, [string]$note, [string]$named, [string]
 # can set too) checks every app again. A failure isn't kept, so it's tried again on the next run. Not skipped: an app
 # whose files have gone since, or one to be updated by hand whose disc has been saved here since.
 # (nor one whose last update was stopped while it replaced the files: update-in-progress.txt is still there)
-if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly -and -not (Test-Path -LiteralPath (Join-Path $AppDir $inProgressName))) {
+if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly -and -not $script:redownload -and -not (Test-Path -LiteralPath (Join-Path $AppDir $inProgressName))) {
     $checked = "$(Get-Checked)"
-    if ($checked -match '^(\d{4}-\d{2}-\d{2})\|(current|updated|manual)$' -and $Matches[1] -eq (Get-Date).ToString('yyyy-MM-dd')) {
+    if ($checked -match '^(\d{4}-\d{2}-\d{2})\|(current|updated|manual|final)$' -and $Matches[1] -eq (Get-Date).ToString('yyyy-MM-dd')) {
         $last = $Matches[2]
         if ($last -eq 'manual') {
             if (-not (Get-SavedFiles)) {
@@ -2432,10 +2534,26 @@ if ($env:USB_TOOL_FORCE -ne '1' -and -not $CheckOnly -and -not (Test-Path -Liter
         # (its own files: not update.cmd, nor its version / checksum / parity files, eg. an OS image's folder, which holds
         # its update.cmd too, with its ISO deleted)
         elseif (Get-SavedFiles) {
-            Say "Already up to date (already checked today; Update-Tool.cmd /force checks it again)"
-            Write-Report 'current'
+            if ($last -eq 'final') { Say 'Already on this USB: its final version (already checked today)'; Write-Report 'final' }
+            else { Say "Already up to date (already checked today; Update-Tool.cmd /force checks it again)"; Write-Report 'current' }
             exit 0
         }
+    }
+}
+
+# -Final: the app's final version, once it's here (its version file lists each of its -Url links, so changing one in
+# update.cmd gets it again), is never checked for updates: nothing is asked of any website
+if ($Final -and -not $CheckOnly -and -not $script:redownload) {
+    $finalRecord = "$(Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { [IO.File]::ReadAllText($_.FullName) })"
+    $finalLines = @($finalRecord -split "`r?`n")
+    $finalHere = $finalRecord -and $finalRecord -notmatch '(?m)^blocked=' -and -not (Test-Path -LiteralPath (Join-Path $AppDir $inProgressName)) -and
+        -not @(@($Url, $Url86, $UrlArm) | Where-Object { $_ -and $finalLines -cnotcontains "link=$_" }) -and
+        -not @(@($Into, $Into86, $IntoArm) | Where-Object { $_ -and -not (Get-ChildItem -LiteralPath (Join-Path $AppDir $_) -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1) })
+    if ($finalHere) {
+        Repair-Checksums
+        Say 'Already on this USB: its final version, which is never updated, so it isn''t checked for updates'
+        Write-Report 'final'
+        exit 0
     }
 }
 
@@ -2689,8 +2807,8 @@ if ($Manual) {
                 }
             }
             Save-ManualChecksums ([bool]($fetched -or $script:savedCopyChanged))
-            Say "Already on this USB ($($saved[0].Name)), and there's nothing newer: this app isn't updated any more"
-            Write-Report 'current'
+            Say "Already on this USB ($($saved[0].Name)): its final version, as this app isn't updated any more"
+            Write-Report 'final'
             exit 0
         }
         Say "It isn't on this USB yet."
@@ -2840,6 +2958,8 @@ try {
     if ($oldRecord -match '(?m)^blocked=') { $oldRecord = '' }
     # after moving files the checksums are out of date, so do a full update
     if ($movedRootFiles) { $oldRecord = '' }
+    # its files were damaged and couldn't be repaired (see Test-AppIntegrity), so download it again
+    if ($script:redownload) { $oldRecord = '' }
     # the last update was stopped while it replaced the files, so they may be half old, half new
     $inProgress = Join-Path $AppDir $inProgressName
     if (Test-Path -LiteralPath $inProgress) {

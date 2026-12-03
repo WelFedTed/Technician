@@ -21,13 +21,15 @@ rem The download must have that SHA256, or it isn't used (-Hash).
 rem Kaspersky Virus Removal Tool (KVRT), also on the USB, is still updated and also finds rootkits.
 
 rem Portable (32-bit, runs on every PC; it asks for admin rights itself)
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Portable" ^
     -Name "Kaspersky TDSSKiller" ^
     -Page "https://www.majorgeeks.com/files/details/kaspersky_tdsskiller.html" ^
     -Url "https://web.archive.org/web/20230606053547id_/https://media.kaspersky.com/utilities/VirusUtilities/EN/tdsskiller.exe" ^
     -SaveAs "tdsskiller.exe" -Into "x86" ^
     -Hash "2D823C8B6076E932D696E8CB8A2C5C5DF6D392526CBA8E39B64C43635F683009" ^
-    -Clean
+    -Clean -Final
 call :result
 
 if /i not "%~1" == "/nopause" pause

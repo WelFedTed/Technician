@@ -22,6 +22,8 @@ rem "Downloader" (1/58 and 1/70), and the maker's exes are unsigned (as they alw
 
 rem Installer (32-bit and 64-bit setups. MajorGeeks is the backup for the 32-bit one only: both its download
 rem buttons give the 32-bit ViewerSetup.exe)
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "WildBit Viewer (installer)" ^
     -Page "https://www.wildbit-soft.fi/software.html" ^
@@ -29,7 +31,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -A
     -Url86 "https://web.archive.org/web/20260707230619id_/https://wildbit-soft.fi/download/dev/6_20_1/ViewerSetup.exe" -Into86 "x86" ^
     -Hash "FBF4F32FD7B9B29432D2D78C28E753323C07980D4B303E3188608E42F27E0CA8" ^
     -Hash86 "6B302E2A523E303AF9E31398A2514A08849969647DC9136ABA441365407146AE" ^
-    -Clean ^
+    -Clean -Final ^
     -MajorGeeks86 "wildbit_viewer"
 call :result
 
@@ -43,7 +45,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -A
     -Url86 "https://web.archive.org/web/20260707230803id_/https://wildbit-soft.fi/download/dev/6_20_1/Viewerportable.zip" -Into86 "x86" ^
     -Hash "AE20E86D4E4EB8C61BF01F6E84ED8ADBB1B61F4BC00E2102942B95C83EDF0A0B" ^
     -Hash86 "6118F39FC6CAB7BACA6C9E17C42968F50D0DDB2A0F45006A24F5C58E017CE278" ^
-    -Extract -Flatten -Clean ^
+    -Extract -Flatten -Clean -Final ^
     -VersionFrom "x64\bin\Viewer.exe"
 call :result
 

@@ -18,6 +18,8 @@ rem amd64|x86/mseinstall.exe, saved in Jul 2019 and Jan 2019; some of its other 
 rem Each must have the SHA256 of the copy checked on 3 Dec 2026 (-Hash / -Hash86) and a valid Authenticode signature
 rem from Microsoft Corporation (-Signer), or it isn't used. Checked then: Microsoft's signature valid (Microsoft Code
 rem Signing PCA, timestamped), version 4.10.0209.0 (English), and Defender finds nothing
+rem -Final: this is its final version, so once it's on the USB it isn't checked for updates (Update-Tool's report
+rem shows it as "Final version"); its files are still checked against checksums.sfv every 30 days
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" -MoveFrom "%~dp0." ^
     -Name "Microsoft Security Essentials" ^
     -Url "https://web.archive.org/web/20190720010653id_/http://mse.dlservice.microsoft.com/download/A/3/8/A38FFBF2-1122-48B4-AF60-E44F6DC28BD8/enus/amd64/mseinstall.exe" ^
@@ -27,7 +29,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1"
     -Hash "8EAD7CE2C76A6E8EDBD53869CDE315DACF59B0935A8EE80F9427BAAB630D9D4A" ^
     -Hash86 "33ED6488FF802E8ADFACE18143C1369BC3C683DACF541430577CB6075376F017" ^
     -Signer "O=Microsoft Corporation" ^
-    -Clean
+    -Clean -Final
 call :result
 
 rem run.cmd from the old layout (this app has no portable version, so it has install.cmd or cli.cmd instead)

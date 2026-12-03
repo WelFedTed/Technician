@@ -179,7 +179,8 @@ foreach ($line in Read-Lines (Join-Path $DataDir 'apps.txt')) {
     $own = @($parts | Where-Object { $_.app -eq $name })
     $status = switch ($code.Trim()) {
         'skip' { 'skipped' }
-        '0' { if ($own | Where-Object { $_.status -eq 'updated' }) { 'updated' } else { 'current' } }
+        # (final: every part is its app's final version, which isn't checked for updates; see -Final in _Update-App.ps1)
+        '0' { if ($own | Where-Object { $_.status -eq 'updated' }) { 'updated' } elseif ($own -and -not ($own | Where-Object { $_.status -ne 'final' })) { 'final' } else { 'current' } }
         '2' { 'manual' }
         '3' { 'blocked' }
         # (stopped with Ctrl+C, or ended as it carried on after it: _Update-Apps.ps1 records these as stop)
@@ -217,7 +218,7 @@ if ($Cancelled -or $appsFailed) {
 # (parts from apps Update-Tool didn't list, eg. when this is run after a single app's update.cmd)
 foreach ($group in $parts | Group-Object app) {
     if ($apps | Where-Object { $_.Name -eq $group.Name }) { continue }
-    $worst = foreach ($s in 'failed', 'cancelled', 'manual', 'blocked', 'updated', 'current') { if ($group.Group | Where-Object { $_.status -eq $s }) { $s; break } }
+    $worst = foreach ($s in 'failed', 'cancelled', 'manual', 'blocked', 'updated', 'current', 'final') { if ($group.Group | Where-Object { $_.status -eq $s }) { $s; break } }
     $apps += [pscustomobject]@{ Name = $group.Name; Code = ''; Status = $worst; Parts = @($group.Group); Folder = $group.Group[0].appFolder }
 }
 # in the order they were planned (several are updated at once, so they finish in any order)
@@ -228,7 +229,7 @@ if ($plan) {
 
 function Count($status) { @($apps | Where-Object { $_.Status -eq $status }).Count }
 $counts = @{}
-foreach ($s in 'updated', 'current', 'manual', 'failed', 'blocked', 'skipped', 'cancelled', 'notrun') { $counts[$s] = Count $s }
+foreach ($s in 'updated', 'current', 'final', 'manual', 'failed', 'blocked', 'skipped', 'cancelled', 'notrun') { $counts[$s] = Count $s }
 
 # where it stopped, eg. "while updating Blender (app 12 of 40)"
 $stoppedAt = ''
@@ -293,7 +294,7 @@ function Get-AppLog([string]$name) {
         Where-Object { $_.Trim() -and $_ -notmatch '^[#\s.%0-9]*$' -and $_ -notmatch '^-{20,}$' }
     return (@($lines) | Select-Object -Last 40) -join "`n"
 }
-$badgeText = @{ updated = 'Updated'; current = 'Up to date'; manual = 'Update by hand'; failed = 'Failed'; blocked = 'Defender blocked files'; skipped = 'No update.cmd'
+$badgeText = @{ updated = 'Updated'; current = 'Up to date'; final = 'Final version'; manual = 'Update by hand'; failed = 'Failed'; blocked = 'Defender blocked files'; skipped = 'No update.cmd'
     cancelled = 'Stopped part-way'; notrun = 'Not tried' }
 function Badge([string]$status) { "<span class=`"badge $status`">$(Enc $badgeText[$status])</span>" }
 
@@ -324,7 +325,7 @@ foreach ($app in $apps | Where-Object { $_.Status -in @('failed', 'manual', 'blo
     [void]$attention.Append("<article class=`"card $($app.Status)`"><header><h3>$(Enc (Show $app.Name))</h3>$(Badge $app.Status)</header>")
     if (-not $partsNeeding -and $app.Status -eq 'cancelled') {
         # stopped before the helper started on a part, or between parts
-        $done = @($app.Parts | Where-Object { $_.status -in @('updated', 'current') } | ForEach-Object { $_.part })
+        $done = @($app.Parts | Where-Object { $_.status -in @('updated', 'current', 'final') } | ForEach-Object { $_.part })
         # (its update was ended while replacing files if it left its in-progress note; the next update redoes it)
         $halfDone = Get-ChildItem -LiteralPath $app.Folder -Filter 'update-in-progress.txt' -File -Recurse -Depth 1 -ErrorAction SilentlyContinue | Select-Object -First 1
         [void]$attention.Append("<p>The update was stopped while this app was being updated$(if ($done) { " (after $(Enc ($done -join ', ')))" }).$(if ($halfDone) { ' It was replacing its files, so its folder may be half-updated; the next update redoes it.' }) Update it again to finish it.</p>")
@@ -405,6 +406,8 @@ foreach ($app in $apps) {
     foreach ($part in $app.Parts) {
         # (got from MajorGeeks, the backup source, as its own one failed: why, when the mouse is over it)
         $mirrorTag = if (@($part.mirror | Where-Object { $_ }).Count) { " <span class=`"dim`" title=`"$(Enc ((@($part.mirror) -join '; ')))`">via MajorGeeks</span>" } else { '' }
+        # (damaged files repaired from the parity data, before it was checked: see Test-AppIntegrity in _Update-App.ps1)
+        if ($part.repaired) { $mirrorTag += " <span class=`"dim`" title=`"$(Enc $part.repaired)`">repaired</span>" }
         [void]$allRows.Append("<tr data-status=`"$($part.status)`"><td>$(Enc (Show $app.Name))</td><td>$(Enc $(if ($part.type) { $part.type } else { $part.part }))$mirrorTag</td><td>$(Badge $part.status)</td><td>$(Version $part.version $part.built)</td><td class=`"num`">$(Span ([TimeSpan]::FromSeconds([double]$part.seconds)))</td></tr>")
     }
 }
@@ -440,7 +443,7 @@ $freeText = if ($start -and $null -ne $start.free -and $null -ne $freeNow) { "$(
 $stampText = if ($Stamp) { Enc ($Stamp -replace '^v(\d{4}-\d{2}-\d{2})\.version$', '$1') } elseif ($Cancelled) { '<span class="dim">not changed, as the update didn''t finish</span>' } else { '<span class="dim">not changed</span>' }
 
 function Tile($number, $label, $class = '') { "<div class=`"tile $class`"><div class=`"n`">$number</div><div class=`"l`">$(Enc $label)</div></div>" }
-$tiles = (Tile $counts.updated 'Updated' 'good') + (Tile $counts.current 'Already up to date') + (Tile $needYou 'Need updating by hand' $(if ($needYou) { 'warn' })) +
+$tiles = (Tile $counts.updated 'Updated' 'good') + (Tile $counts.current 'Already up to date') + (Tile $counts.final 'Final versions (not checked)') + (Tile $needYou 'Need updating by hand' $(if ($needYou) { 'warn' })) +
     (Tile $counts.failed 'Of those, failed' $(if ($counts.failed) { 'bad' })) + (Tile $counts.blocked 'Defender blocked files' $(if ($counts.blocked) { 'warn' }))
 if ($counts.cancelled) { $tiles += Tile $counts.cancelled 'Stopped part-way' 'bad' }
 if ($Cancelled) { $tiles += Tile $counts.notrun 'Not tried (cancelled)' $(if ($counts.notrun) { 'warn' }) }
@@ -470,7 +473,7 @@ $attentionHtml = if ($attention.Length) {
 elseif ($appsFailed) { "<h2>Needs your attention</h2><p>The apps' update stopped with an error (Update-Tool's window shows why), so not every app was updated. Run Update-Tool.cmd again.</p>" }
 elseif ($DoApps -eq '1') { "<h2>Needs your attention</h2><p class=`"ok`">Nothing: every app updated or was already up to date.</p>" } else { '' }
 # a filter for each result in the table
-$filterNames = [ordered]@{ updated = 'Updated'; current = 'Up to date'; manual = 'By hand'; failed = 'Failed'; blocked = 'Blocked'; cancelled = 'Stopped'; notrun = 'Not tried'; skipped = 'Skipped' }
+$filterNames = [ordered]@{ updated = 'Updated'; current = 'Up to date'; final = 'Final version'; manual = 'By hand'; failed = 'Failed'; blocked = 'Blocked'; cancelled = 'Stopped'; notrun = 'Not tried'; skipped = 'Skipped' }
 $shown = $allRows.ToString()
 $filterButtons = ($filterNames.Keys | Where-Object { $shown.Contains("data-status=`"$_`"") } | ForEach-Object { "<button type=`"button`" class=`"filter`" data-filter=`"$_`">$($filterNames[$_])</button>" }) -join ''
 $allHtml = if ($allRows.Length) {

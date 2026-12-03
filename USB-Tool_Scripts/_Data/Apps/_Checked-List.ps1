@@ -2,12 +2,13 @@
 # data apart from it (eg. Snappy Driver Installer Origin's update-drivers.ps1). Dot-source it with $AppDir and $Name set.
 #
 # One list for every app, the USB tool's _Data\Checked.csv, a row per app
-# (Folder: its folder, from the USB's root; App: its -Name; Last Checked: yyyy-MM-dd; Result: Up to date, Updated or
-# Update by hand), sorted by folder, so it can be opened in Excel. (Outside a USB tool, eg. a test folder:
+# (Folder: its folder, from the USB's root; App: its -Name; Last Checked: yyyy-MM-dd; Result: Up to date, Updated,
+# Update by hand or Final version; Last Verified: yyyy-MM-dd, when its files last matched its checksums.sfv, see
+# Test-AppIntegrity), sorted by folder, so it can be opened in Excel. (Outside a USB tool, eg. a test folder:
 # %LOCALAPPDATA%\USB-Tool\Checked.csv.) Apps are updated side by side, so it's only read and changed while holding a
 # mutex, and written in full to a temporary file that then replaces it, so a run cut off part way leaves the old list
 # whole. (While it's open in Excel, which locks it, a check can't be saved: that app is just checked again next run.)
-$script:checkedResults = [ordered]@{ current = 'Up to date'; updated = 'Updated'; manual = 'Update by hand' }
+$script:checkedResults = [ordered]@{ current = 'Up to date'; updated = 'Updated'; manual = 'Update by hand'; final = 'Final version' }
 function Get-CheckedList {
     $folder = [IO.Path]::GetFullPath($AppDir).TrimEnd('\')
     $data = ''
@@ -45,8 +46,8 @@ function Use-CheckedList([scriptblock]$action, [switch]$Save) {
         $result = & $action $rows "$($list.Folder)`n$($list.App)" $list
         if ($Save) {
             New-Item -ItemType Directory -Path $list.Dir -Force | Out-Null
-            $csv = @($rows.Values | Sort-Object Folder, App | Select-Object Folder, App, 'Last Checked', Result | ConvertTo-Csv -NoTypeInformation)
-            if (-not $rows.Count) { $csv = @('"Folder","App","Last Checked","Result"') }
+            $csv = @($rows.Values | Sort-Object Folder, App | Select-Object Folder, App, 'Last Checked', Result, 'Last Verified' | ConvertTo-Csv -NoTypeInformation)
+            if (-not $rows.Count) { $csv = @('"Folder","App","Last Checked","Result","Last Verified"') }
             $temp = "$($list.Path).$PID.tmp"
             # (UTF-8 with a BOM, so Excel shows any accented names right)
             [IO.File]::WriteAllText($temp, (($csv -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($true)))
@@ -75,10 +76,29 @@ function Get-Checked {
         if ($status) { "$($row.'Last Checked')|$status" }
     }
 }
+# (each keeps the row's Last Verified, which is set apart from the check, by Set-Verified)
 function Set-Checked([string]$status) {
     [void](Use-CheckedList -Save {
         param($rows, $key, $list)
-        $rows[$key] = [pscustomobject][ordered]@{ Folder = $list.Folder; App = $list.App; 'Last Checked' = (Get-Date).ToString('yyyy-MM-dd'); Result = $script:checkedResults[$status] }
+        $verified = if ($rows[$key]) { "$($rows[$key].'Last Verified')" } else { '' }
+        $rows[$key] = [pscustomobject][ordered]@{ Folder = $list.Folder; App = $list.App; 'Last Checked' = (Get-Date).ToString('yyyy-MM-dd'); Result = $script:checkedResults[$status]; 'Last Verified' = $verified }
     })
 }
-function Clear-Checked { [void](Use-CheckedList -Save { param($rows, $key) $rows.Remove($key) }) }
+function Clear-Checked {
+    [void](Use-CheckedList -Save {
+        param($rows, $key)
+        $row = $rows[$key]
+        if ($row -and "$($row.'Last Verified')") { $rows[$key] = [pscustomobject][ordered]@{ Folder = $row.Folder; App = $row.App; 'Last Checked' = ''; Result = ''; 'Last Verified' = "$($row.'Last Verified')" } }
+        else { $rows.Remove($key) }
+    })
+}
+# the date this app's files last matched its checksums.sfv (yyyy-MM-dd), or nothing
+function Get-Verified { Use-CheckedList { param($rows, $key) if ($rows[$key]) { "$($rows[$key].'Last Verified')" } } }
+# notes that this app's files match its checksums.sfv today (or, with '', that they need checking again)
+function Set-Verified([string]$date = (Get-Date).ToString('yyyy-MM-dd')) {
+    [void](Use-CheckedList -Save {
+        param($rows, $key, $list)
+        $row = $rows[$key]
+        $rows[$key] = [pscustomobject][ordered]@{ Folder = $list.Folder; App = $list.App; 'Last Checked' = $(if ($row) { "$($row.'Last Checked')" } else { '' }); Result = $(if ($row) { "$($row.Result)" } else { '' }); 'Last Verified' = $date }
+    })
+}
