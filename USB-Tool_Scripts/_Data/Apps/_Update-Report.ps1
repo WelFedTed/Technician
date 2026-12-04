@@ -1,7 +1,8 @@
 # Update-Report - the HTML report Update-Tool.cmd opens when it finishes
 # --------------------------------------------------
 # Update-Tool.cmd runs this twice, with a folder in %TEMP% (-DataDir) for the run's details:
-#   -Begin                        at the start: notes the time and the free space, and starts the watcher
+#   -Begin                        at the start: notes the time and the free space, lists every file on the drive
+#                                 (files-at-start.txt, for the Debug Log), and starts the watcher
 #   (without -Begin)              at the end: makes the report as -OutFile (Update-Tool.cmd: Update-Report.html
 #                                 next to it on the drive, replaced each run; if that can't be written, eg. on a
 #                                 read-only drive, it's made in -DataDir instead), or in -OutDir named for when
@@ -59,6 +60,69 @@ function Find-AppNames([string]$folder, [string]$prefix = '', [int]$depth = 1) {
 function Get-Free([string]$path) {
     try { return ([IO.DriveInfo]([IO.Path]::GetPathRoot($path))).AvailableFreeSpace } catch { return $null }
 }
+function Size($bytes) {
+    if ($null -eq $bytes) { return '?' }
+    if ($bytes -ge 1GB) { return '{0:N1} GB' -f ($bytes / 1GB) }
+    if ($bytes -ge 1MB) { return '{0:N0} MB' -f ($bytes / 1MB) }
+    return '{0:N0} KB' -f ($bytes / 1KB)
+}
+
+# every file on the drive (or in the folder Update-Tool ran from), for the Debug Log: made when the run starts
+# (-Begin, saved as files-at-start.txt) and again when the report is made, so any file can be asked about, and the
+# two compared for anything that changed unexpectedly. Each folder (from the drive's root) with how many files it has
+# and their size, then each file with its size in bytes and when it was last written. A DataTransfer backup kept on
+# the drive (a folder with its _rclone.log, or with its own copy of DataTransfer_Backup.cmd) is only named: its files
+# are a customer's. Windows' own folders on a drive's root (System Volume Information, $RECYCLE.BIN) and links to
+# other folders aren't looked in. Returns the list's heading (with when it was made) and its text
+function Get-FileList([string]$root, [string]$when) {
+    $tree = New-Object Text.StringBuilder
+    $counts = @{ files = 0; folders = 0; bytes = [long]0 }
+    $addTree = {
+        param([string]$dir, [string]$relative)
+        $items = try { @(([IO.DirectoryInfo]$dir).GetFileSystemInfos()) }
+            catch { [void]$tree.AppendLine("$relative  (couldn't be read: $($_.Exception.Message))"); return }
+        # (sorted by name, without a pipeline: there can be ten thousand folders)
+        $fileList = New-Object Collections.Generic.List[object]; $fileNames = New-Object Collections.Generic.List[string]
+        $folderList = New-Object Collections.Generic.List[object]; $folderNames = New-Object Collections.Generic.List[string]
+        $bytes = [long]0
+        foreach ($item in $items) {
+            if ($item -is [IO.DirectoryInfo]) { $folderList.Add($item); $folderNames.Add($item.Name) }
+            else { $fileList.Add($item); $fileNames.Add($item.Name); $bytes += $item.Length }
+        }
+        $files = $fileList.ToArray(); [Array]::Sort($fileNames.ToArray(), $files, [StringComparer]::OrdinalIgnoreCase)
+        $folders = $folderList.ToArray(); [Array]::Sort($folderNames.ToArray(), $folders, [StringComparer]::OrdinalIgnoreCase)
+        $counts.files += $files.Count; $counts.folders++; $counts.bytes += $bytes
+        [void]$tree.AppendLine("$relative  ($($files.Count) file$(if ($files.Count -ne 1) { 's' }), $(Size $bytes) ($bytes bytes)$(if ($folders.Count) { ", $($folders.Count) folder$(if ($folders.Count -ne 1) { 's' })" }))")
+        foreach ($file in $files) {
+            # (hidden, system and read-only files marked; no pipeline here: a drive can have a hundred thousand files)
+            $line = "    $($file.Name)  $($file.Length) bytes  $($file.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))"
+            $attributes = $file.Attributes
+            if ($attributes -band ([IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System -bor [IO.FileAttributes]::ReadOnly)) {
+                $flags = @()
+                if ($attributes -band [IO.FileAttributes]::Hidden) { $flags += 'hidden' }
+                if ($attributes -band [IO.FileAttributes]::System) { $flags += 'system' }
+                if ($attributes -band [IO.FileAttributes]::ReadOnly) { $flags += 'read-only' }
+                $line += "  [$($flags -join ', ')]"
+            }
+            [void]$tree.AppendLine($line)
+        }
+        foreach ($folder in $folders) {
+            $path = "$relative$($folder.Name)\"
+            if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { [void]$tree.AppendLine("$path  (a link to another folder: not looked in)") }
+            elseif (-not $relative.Trim('\') -and $folder.Name -in @('System Volume Information', '$RECYCLE.BIN')) { [void]$tree.AppendLine("$path  (Windows' own folder: not looked in)") }
+            elseif ((Test-Path -LiteralPath (Join-Path $folder.FullName '_rclone.log')) -or (Test-Path -LiteralPath (Join-Path $folder.FullName 'DataTransfer_Backup.cmd'))) {
+                [void]$tree.AppendLine("$path  (a DataTransfer backup: its files aren't listed)")
+            }
+            else { & $addTree $folder.FullName $path }
+        }
+    }
+    $made = Get-Date
+    try { & $addTree $root '\' } catch { [void]$tree.AppendLine("(couldn't be read: $($_.Exception.Message))") }
+    [pscustomobject]@{
+        Heading = "Files in $root $when ($($counts.files) files, $(Size $counts.bytes) ($($counts.bytes) bytes), in $($counts.folders) folders; listed $($made.ToString('yyyy-MM-dd HH:mm:ss')))"
+        Text = $tree.ToString().TrimEnd()
+    }
+}
 
 # the report's file: -OutFile, or in -OutDir named for when the run started (from start.json), so each run's is kept
 function Get-ReportPath {
@@ -76,6 +140,17 @@ if ($Begin) {
     New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
     $start = [ordered]@{ started = (Get-Date).ToString('o'); free = (Get-Free $Root); systemFree = (Get-Free $env:SystemDrive); doScripts = $DoScripts; doApps = $DoApps }
     [IO.File]::WriteAllText((Join-Path $DataDir 'start.json'), ($start | ConvertTo-Json -Compress))
+    # every file on the drive as the run starts, for the Debug Log (see Get-FileList), before the watcher starts (it
+    # waits only so long for the run to begin). Normally before the scripts are updated; but when the drive's report
+    # script was too old to begin with, this runs once they have been (state.txt already has step=scripts)
+    Write-Host 'Listing the files on the drive as the update starts (for the report''s Debug Log)...'
+    try {
+        $stateNow = Join-Path $DataDir 'state.txt'
+        $afterScripts = (Test-Path -LiteralPath $stateNow) -and (Select-String -LiteralPath $stateNow -Pattern '^step=scripts' -Quiet)
+        $list = Get-FileList $Root $(if ($afterScripts) { 'at the start (after the scripts were updated: the drive''s report script was too old to list them before)' } else { 'at the start (before anything was updated)' })
+        [IO.File]::WriteAllText((Join-Path $DataDir 'files-at-start.txt'), "$($list.Heading)`r`n$($list.Text)`r`n", (New-Object Text.UTF8Encoding($false)))
+    }
+    catch { Write-Host "WARNING: couldn't list the drive's files at the start: $($_.Exception.Message)" }
     try {
         # (this was started by Update-Tool's own cmd.exe, so the watcher can also tell if its window closes)
         $cmdPid = [int](Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
@@ -259,12 +334,6 @@ $freeNow = Get-Free $Root
 
 # (not called H: PowerShell's own h alias, for Get-History, would win over a function of that name)
 function Enc([string]$text) { [Net.WebUtility]::HtmlEncode($text) }
-function Size($bytes) {
-    if ($null -eq $bytes) { return '?' }
-    if ($bytes -ge 1GB) { return '{0:N1} GB' -f ($bytes / 1GB) }
-    if ($bytes -ge 1MB) { return '{0:N0} MB' -f ($bytes / 1MB) }
-    return '{0:N0} KB' -f ($bytes / 1KB)
-}
 function Span([TimeSpan]$t) {
     if ($t.TotalHours -ge 1) { return '{0} h {1} min' -f [int][Math]::Floor($t.TotalHours), $t.Minutes }
     if ($t.TotalMinutes -ge 1) { return '{0} min {1} s' -f [int][Math]::Floor($t.TotalMinutes), $t.Seconds }
@@ -492,7 +561,8 @@ $allHtml = if ($allRows.Length) {
 # that's needed to work out a problem: the run, the scripts that ran (git's id for each file, so its commit can be
 # found with git log --all --find-object=<id>), the PC and the drive, every problem in the apps' logs, the run's own
 # files, each app part's result, each app's whole log (with its DEBUG: lines, from _Update-App.ps1: what its folder
-# held at the end, and what was added, removed or changed) and every file on the drive at the end. Paths in the
+# held at the end, and what was added, removed or changed) and every file on the drive at the start and at the end
+# (see Get-FileList). Paths in the
 # user's own folder are shown as %USERPROFILE%
 # ---------------------------------------------------------------------------------------------
 $debug = New-Object Text.StringBuilder
@@ -574,54 +644,21 @@ foreach ($log in $logFiles) {
     Add-Debug "--- $($log.Name) ($($log.Length) bytes, last written $($log.LastWriteTime.ToString('HH:mm:ss')))"
     foreach ($line in (Try-Debug { Get-LogLines $log.FullName })) { Add-Debug $line }
 }
-# every file on the drive (or in the folder Update-Tool ran from) as the run left it, so any file can be asked about:
-# each folder (from the drive's root) with how many files it has and their size, then each file with its size in bytes
-# and when it was last written. A DataTransfer backup kept on the drive (a folder with its _rclone.log, or with its own
-# copy of DataTransfer_Backup.cmd) is only named: its files are a customer's. Windows' own folders on a drive's root
-# (System Volume Information, $RECYCLE.BIN) and links to other folders aren't looked in
-$tree = New-Object Text.StringBuilder
-$treeFiles = 0; $treeFolders = 0; $treeBytes = [long]0
-function Add-Tree([string]$dir, [string]$relative) {
-    $items = try { @(([IO.DirectoryInfo]$dir).GetFileSystemInfos()) }
-        catch { [void]$tree.AppendLine("$relative  (couldn't be read: $($_.Exception.Message))"); return }
-    # (sorted by name, without a pipeline: there can be ten thousand folders)
-    $fileList = New-Object Collections.Generic.List[object]; $fileNames = New-Object Collections.Generic.List[string]
-    $folderList = New-Object Collections.Generic.List[object]; $folderNames = New-Object Collections.Generic.List[string]
-    $bytes = [long]0
-    foreach ($item in $items) {
-        if ($item -is [IO.DirectoryInfo]) { $folderList.Add($item); $folderNames.Add($item.Name) }
-        else { $fileList.Add($item); $fileNames.Add($item.Name); $bytes += $item.Length }
-    }
-    $files = $fileList.ToArray(); [Array]::Sort($fileNames.ToArray(), $files, [StringComparer]::OrdinalIgnoreCase)
-    $folders = $folderList.ToArray(); [Array]::Sort($folderNames.ToArray(), $folders, [StringComparer]::OrdinalIgnoreCase)
-    $script:treeFiles += $files.Count; $script:treeFolders++; $script:treeBytes += $bytes
-    [void]$tree.AppendLine("$relative  ($($files.Count) file$(if ($files.Count -ne 1) { 's' }), $(Size $bytes)$(if ($folders.Count) { ", $($folders.Count) folder$(if ($folders.Count -ne 1) { 's' })" }))")
-    foreach ($file in $files) {
-        # (hidden, system and read-only files marked; no pipeline here: a drive can have a hundred thousand files)
-        $line = "    $($file.Name)  $($file.Length)  $($file.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))"
-        $attributes = $file.Attributes
-        if ($attributes -band ([IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System -bor [IO.FileAttributes]::ReadOnly)) {
-            $flags = @()
-            if ($attributes -band [IO.FileAttributes]::Hidden) { $flags += 'hidden' }
-            if ($attributes -band [IO.FileAttributes]::System) { $flags += 'system' }
-            if ($attributes -band [IO.FileAttributes]::ReadOnly) { $flags += 'read-only' }
-            $line += "  [$($flags -join ', ')]"
-        }
-        [void]$tree.AppendLine($line)
-    }
-    foreach ($folder in $folders) {
-        $path = "$relative$($folder.Name)\"
-        if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { [void]$tree.AppendLine("$path  (a link to another folder: not looked in)") }
-        elseif (-not $relative.Trim('\') -and $folder.Name -in @('System Volume Information', '$RECYCLE.BIN')) { [void]$tree.AppendLine("$path  (Windows' own folder: not looked in)") }
-        elseif ((Test-Path -LiteralPath (Join-Path $folder.FullName '_rclone.log')) -or (Test-Path -LiteralPath (Join-Path $folder.FullName 'DataTransfer_Backup.cmd'))) {
-            [void]$tree.AppendLine("$path  (a DataTransfer backup: its files aren't listed)")
-        }
-        else { Add-Tree $folder.FullName $path }
-    }
+# every file on the drive as the run started (made by -Begin) and as it left it (see Get-FileList), the same way, so
+# the two can be compared
+$startList = Join-Path $DataDir 'files-at-start.txt'
+if (Test-Path -LiteralPath $startList) {
+    $startLines = @(Try-Debug { [IO.File]::ReadAllLines($startList, [Text.Encoding]::UTF8) })
+    Add-DebugHeading $startLines[0]
+    Add-Debug (($startLines | Select-Object -Skip 1) -join "`r`n")
 }
-Try-Debug { Add-Tree $Root '\' } | ForEach-Object { [void]$tree.AppendLine($_) }
-Add-DebugHeading "Files in $Root at the end ($treeFiles files, $(Size $treeBytes), in $treeFolders folders)"
-Add-Debug $tree.ToString().TrimEnd()
+else {
+    Add-DebugHeading "Files in $Root at the start"
+    Add-Debug "(not listed: the run began with an older _Update-Report.ps1 that doesn't list them, or the list couldn't be made; see Update-Tool's window)"
+}
+$endList = Get-FileList $Root 'at the end'
+Add-DebugHeading $endList.Heading
+Add-Debug $endList.Text
 $debugText = $debug.ToString()
 # (the user's own folder, eg. C:\Users\<name>, as %USERPROFILE%, so the log can be passed on)
 # (also as JSON writes it, with each \ doubled, eg. in the results)
@@ -632,7 +669,7 @@ if ($env:USERPROFILE) {
 if ($env:USERNAME) { $debugText = [regex]::Replace($debugText, '(?i)(\\\\?)Users(\\\\?)' + [regex]::Escape($env:USERNAME) + '(?=\\|\b)', '$1Users$2%USERNAME%') }
 $debugHtml = @"
 <details class="debug"><summary>Debug Log</summary>
-<p class="dim small">Everything about this run, for working out a problem with it: send this whole report file (or copy the log below). It ends with every file on the drive (a DataTransfer backup on it only by its folder's name). Paths in your user folder are shown as %USERPROFILE%.</p>
+<p class="dim small">Everything about this run, for working out a problem with it: send this whole report file (or copy the log below). It ends with every file on the drive, with its size, as the update started and again as it finished (a DataTransfer backup on it only by its folder's name). Paths in your user folder are shown as %USERPROFILE%.</p>
 <p><button type="button" class="copy" data-copy-from="debug-text">Copy debug log</button> <span class="dim small">$(Size ([Text.Encoding]::UTF8.GetByteCount($debugText)))</span></p>
 <pre id="debug-text">$(Enc $debugText)</pre>
 </details>
