@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title NAPS2
 
-set "application=naps2-*.exe"
+set "application=*-built-setup.exe;naps2-*.exe"
 set "arguments="
 set "folder=Installer"
 

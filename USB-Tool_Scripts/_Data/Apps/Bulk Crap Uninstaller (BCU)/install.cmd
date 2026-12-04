@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install Bulk Crap Uninstaller (BCU)
 
-set "application=BCUninstaller_*_setup.exe"
+set "application=*-built-setup.exe;BCUninstaller_*_setup.exe"
 set "arguments="
 set "folder=Installer"
 

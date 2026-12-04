@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds the PresentMon command line tool from source (github.com/GameTechDev/PresentMon) into Built\x64, as its
+# Builds the PresentMon command line tool from source (github.com/GameTechDev/PresentMon) into CLI\x64, as its
 # BUILDING.md describes: msbuild PresentMon\ConsoleApplication.sln, Release|x64 (with vcpkg for its libraries):
 # PresentMon-<version>-x64.exe, the same file as the official CLI download
 # Not built: the Intel PresentMon app and service (the MSI): they need the Chromium Embedded Framework, Node.js, WiX 3

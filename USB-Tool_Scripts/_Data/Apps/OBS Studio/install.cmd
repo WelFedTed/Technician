@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title OBS Studio
 
-set "application=OBS-Studio-*-Installer.exe"
+set "application=*-built-setup.exe;OBS-Studio-*-Installer.exe"
 set "arguments="
 set "folder=Installer"
 

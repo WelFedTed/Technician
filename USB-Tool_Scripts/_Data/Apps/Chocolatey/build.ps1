@@ -1,6 +1,6 @@
 # Builds Chocolatey CLI from source (github.com/chocolatey/choco) with its own Cake build, the way its Windows CI job
 # does (.github\workflows\build.yml: build.ps1 --target=CI --testExecutionType=unit --shouldBuildMsi=true), into
-# Built\x86: the chocolatey MSI (what update.cmd downloads, unsigned here) and the chocolatey .nupkg (which holds
+# Installer\x86: the chocolatey MSI (what update.cmd downloads, unsigned here) and the chocolatey .nupkg (which holds
 # choco.exe in tools\chocolateyInstall)
 # Needs: Visual Studio 2022 or its Build Tools with MSBuild, the C# compiler, the .NET SDK part and the .NET Framework
 #        4.8 targeting pack (ILMerge looks for it in Program Files\Reference Assemblies); the .NET 5 runtime, which

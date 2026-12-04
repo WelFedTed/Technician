@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds cloudflared from source (github.com/cloudflare/cloudflared) into Built\x64 and Built\x86, the way its
+# Builds cloudflared from source (github.com/cloudflare/cloudflared) into CLI\x64 and CLI\x86, the way its
 # Windows releases are built (.ci/scripts/windows/builds.ps1 running "make cloudflared": go build -mod=readonly
 # with the version and build time stamped in, the exact Go version from go.mod): cloudflared.exe
 # (Its CI builds the x64 exe with cgo on; nothing in cloudflared uses cgo on Windows, so this builds both without

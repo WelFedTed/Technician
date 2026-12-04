@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title UniGetUI
 
-set "application=UniGetUI.Installer.*.exe"
+set "application=*-built-setup.exe;UniGetUI.Installer.*.exe"
 set "arguments="
 set "folder=Installer"
 

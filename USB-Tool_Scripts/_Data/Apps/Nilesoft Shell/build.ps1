@@ -3,7 +3,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 trap { Stop-Build $_ }
 
 # Builds Nilesoft Shell from source (github.com/moudey/Shell, with its plutosvg and Detours submodules) into
-# Built\x64, Built\x86 and Built\ARM64: for each platform, the plutosvg and Detours libraries it links (they aren't in
+# Installer\x64, Installer\x86 and Installer\ARM64: for each platform, the plutosvg and Detours libraries it links (they aren't in
 # the repo, so they're built from the submodules with cl / nmake), then msbuild src\Shell.sln, release
 # Each folder has what the official MSI installs: shell.exe, shell.dll, shell.nss and the imports folder. Not built:
 # the MSI itself. Nilesoft Shell is a context menu extension: to use the build, register it from an elevated prompt

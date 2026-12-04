@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Plezy from source (github.com/edde746/plezy) into Built\x64, the way its release workflow
+# Builds Plezy from source (github.com/edde746/plezy) into Portable\x64, the way its release workflow
 # (.github/workflows/build.yml, build-windows) builds the Windows app: Flutter with the project's patched Flutter
 # engine (windows\tool\install-patched-engine.ps1, which the app needs for its video window), then
 # flutter build windows --release; the portable 7z is that build's Release folder as it is (with libmpv-2.dll,

@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install OpenRGB
 
-set "application=OpenRGB_*.msi"
+set "application=*-built-setup.exe;OpenRGB_*.msi"
 set "arguments="
 set "folder=Installer"
 

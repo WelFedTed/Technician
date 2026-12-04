@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds KeePassXC from source (github.com/keepassxreboot/keepassxc) into Built\x64 (and Built\ARM64), the way its
+# Builds KeePassXC from source (github.com/keepassxreboot/keepassxc) into Portable\x64 (and Portable\ARM64), the way its
 # release-tool.py builds the Windows release: CMake + Ninja with MSVC, its dependencies (Botan, minizip, libqrencode,
 # readline, zlib) from vcpkg at the vcpkg.json's builtin-baseline (x64-windows triplet, copied beside the exe), and Qt 6
 # (the version that vcpkg baseline has) from download.qt.io; "cmake --install" lays it out like the release zip

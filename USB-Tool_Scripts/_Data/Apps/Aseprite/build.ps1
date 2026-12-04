@@ -3,7 +3,7 @@
 #
 # What it needs, and how it gets it:
 #   Visual Studio 2022 (Community or Build Tools) with "Desktop development with C++" and a Windows SDK:
-#     installed with winget when it's missing (several GB, asks for admin; asks you first unless -Yes)
+#     installed with winget when it's missing (several GB; Windows asks for admin)
 #   Inno Setup 6, to make the installer: installed with winget for this user (no admin) when it's missing
 #   CMake and Ninja: used from the PATH, or portable copies are downloaded into the work folder
 #   about 5 GB free in the work folder (default %TEMP%\USB-Tool-Aseprite-build, or _Data\Temp on the USB
@@ -13,12 +13,14 @@
 #
 # Usage: build.cmd [-Version <x.y.z>] [-Yes] [-NoInstaller] [-WorkDir <folder>] [-KeepWork]
 #   -Version    build this release instead of the latest (eg. -Version 1.3.17.2)
-#   -Yes        install Visual Studio's build tools without asking first, when they're missing
+#   -Yes        (kept for older scripts: missing build tools are always installed now)
 #   -NoInstaller  only make the portable build (no installer .exe)
 #   -KeepWork   keep the source, Skia and build files afterwards (eg. to rebuild faster)
-#   -Unattended  for Update-Tool (see _Update-App.ps1's -BuildScript): installs nothing and asks nothing; when this PC
-#               can't build it (Visual Studio's C++ tools or Inno Setup missing, or too little free space), it stops
-#               with exit code 3, so the update leaves it to be built by hand
+#   -Unattended  for Update-Tool (see _Update-App.ps1's -BuildScript): asks nothing (the build tools it needs are
+#               installed, as always); when this PC can't build it (no winget to install Visual Studio's C++ tools
+#               with, USB_TOOL_BUILD_NO_INSTALL=1, or too little free space), it stops with exit code 3, so the update
+#               leaves it to be built by hand
+# USB_TOOL_BUILD_NO_INSTALL=1: install nothing (Visual Studio Build Tools, Inno Setup)
 # Exit codes: 0 = built (or already built), 1 = failed, 3 = this PC can't build it (with -Unattended)
 # The result matches the official portable build (Aseprite.exe, data with the translations, docs, the Explorer
 # thumbnailer with its Install/UninstallThumbnailer.bat, aseprite.ini so it runs portable, EULA.txt), except
@@ -101,15 +103,12 @@ function Find-VcVars {
     return $null
 }
 $vcvars = Find-VcVars
-if (-not $vcvars -and $Unattended) { Skip "this PC doesn't have Visual Studio's C++ build tools (they're never installed by Update-Tool)" }
+$noInstall = $env:USB_TOOL_BUILD_NO_INSTALL -eq '1'
+if (-not $vcvars -and $Unattended -and ($noInstall -or -not $winget)) { Skip "this PC doesn't have Visual Studio's C++ build tools, and $(if ($noInstall) { 'USB_TOOL_BUILD_NO_INSTALL=1' } else { "there's no winget to install them with" })" }
 if (-not $vcvars) {
     Say "This PC doesn't have Visual Studio's C++ build tools, which Aseprite needs to build."
-    $go = $Yes
-    if (-not $go -and $winget) {
-        $answer = Read-Host 'Install Visual Studio 2022 Build Tools with the C++ tools now? It downloads several GB and asks for admin [Y/n]'
-        $go = $answer -notmatch '^\s*n'
-    }
-    if ($go -and (Install-WithWinget 'Microsoft.VisualStudio.2022.BuildTools' 'Visual Studio 2022 Build Tools (C++)' @('--override', '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'))) {
+    if (-not $noInstall) { Say '(installing them: several GB, and 10-30 minutes; Windows asks for admin)' }
+    if (-not $noInstall -and (Install-WithWinget 'Microsoft.VisualStudio.2022.BuildTools' 'Visual Studio 2022 Build Tools (C++)' @('--override', '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'))) {
         $vcvars = Find-VcVars
     }
     if (-not $vcvars) {
@@ -118,6 +117,7 @@ if (-not $vcvars) {
         Say 'from https://visualstudio.microsoft.com/downloads/ or with:'
         Say '  winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"'
         Say 'then run build.cmd again.'
+        if ($Unattended) { Skip "installing Visual Studio's C++ build tools didn't work (was the admin prompt declined?)" }
         exit 1
     }
 }
@@ -136,9 +136,8 @@ function Find-Iscc {
 }
 $iscc = Find-Iscc
 if (-not $iscc -and $NoInstaller) { }
-elseif (-not $iscc -and $Unattended) { Skip "this PC doesn't have Inno Setup 6, which makes the installer (it's never installed by Update-Tool)" }
 elseif (-not $iscc) {
-    if (Install-WithWinget 'JRSoftware.InnoSetup' 'Inno Setup (for this user)' @('--scope', 'user')) { $iscc = Find-Iscc }
+    if (-not $noInstall -and (Install-WithWinget 'JRSoftware.InnoSetup' 'Inno Setup (for this user)' @('--scope', 'user'))) { $iscc = Find-Iscc }
     if (-not $iscc) {
         Say 'WARNING: Inno Setup isn''t installed and couldn''t be installed, so only the portable build will be made.'
         Say '  To make the installer too, install Inno Setup 6 from https://jrsoftware.org/isdl.php (or: winget install JRSoftware.InnoSetup)'

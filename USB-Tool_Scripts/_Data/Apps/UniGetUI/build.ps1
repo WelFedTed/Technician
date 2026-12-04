@@ -1,6 +1,6 @@
 # Builds UniGetUI from source (github.com/Devolutions/UniGetUI) the way its release workflow makes the portable zips
 # (.github\workflows\build-release.yml: scripts\set-version.ps1, then a NativeAOT dotnet publish of UniGetUI.Avalonia,
-# its IntegrityTree.json and the ForceUniGetUIPortable marker file) into Built\x64, and into Built\ARM64 when Visual
+# its IntegrityTree.json and the ForceUniGetUIPortable marker file) into Portable\x64, and into Portable\ARM64 when Visual
 # Studio has the ARM64 C++ tools (NativeAOT links with Visual Studio's linker)
 # (The GitHub sign-in / backup feature's OAuth client id is a GitHub secret, so it's missing from this build unless
 # you set UNIGETUI_GITHUB_CLIENT_ID / UNIGETUI_GITHUB_CLIENT_SECRET first)

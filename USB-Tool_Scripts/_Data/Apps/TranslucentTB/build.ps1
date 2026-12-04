@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds TranslucentTB from source (github.com/TranslucentTB/TranslucentTB) into Built\x64 and Built\ARM64, the way
+# Builds TranslucentTB from source (github.com/TranslucentTB/TranslucentTB) into Portable\x64 and Portable\ARM64, the way
 # its release pipeline (.azp\release.yml, templates\build.yml) does: version info from the tag, NuGet restore, vcpkg,
 # msbuild TranslucentTB.slnx Release (BuildType=Release), then the portable zip's files (create-portable.ps1: the
 # *.exe, *.dll, resources.pri and Assets from AppPackage\bin\<platform>\Release). The MSIX bundle isn't made.

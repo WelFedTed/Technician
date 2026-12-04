@@ -1,4 +1,4 @@
-# Builds Bulk Crap Uninstaller from source (github.com/BCUninstaller/Bulk-Crap-Uninstaller) into Built\x86_x64, laid
+# Builds Bulk Crap Uninstaller from source (github.com/BCUninstaller/Bulk-Crap-Uninstaller) into Portable\x86_x64, laid
 # out like its portable release (publish.bat): BCUninstaller.exe (the small C++ launcher that starts the right one)
 # with win-x64\ and win-arm64\ (self-contained .NET 8 publishes of BCU and its helper programs)
 # Needs: Visual Studio 2022 with the C++ x86/x64 tools and MFC (the launcher) and the .NET desktop build parts (the .NET SDK,

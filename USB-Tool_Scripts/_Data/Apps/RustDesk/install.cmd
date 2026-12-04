@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install RustDesk
 
-set "application=rustdesk-*.msi"
+set "application=*-built-setup.exe;rustdesk-*.msi"
 set "arguments="
 set "folder=Installer"
 

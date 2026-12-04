@@ -1,5 +1,5 @@
 # Builds EarTrumpet from source (github.com/File-New-Project/EarTrumpet, its master branch, which
-# install.eartrumpet.app/master is built from) into Built\x86: the loose EarTrumpet.exe and its files, as its CI
+# install.eartrumpet.app/master is built from) into Installer\x86: the loose EarTrumpet.exe and its files, as its CI
 # workflow builds them for the Chocolatey package (.github\workflows\main.yml, "Build EarTrumpet")
 # (The official download, which update.cmd gets, is the signed MSIX bundle from EarTrumpet.Package.wapproj; making
 # that needs Visual Studio's UWP / Desktop Bridge packaging tools, so this build makes the plain program instead.

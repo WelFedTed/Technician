@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title TranslucentTB
 
-set "application=TranslucentTB.msixbundle"
+set "application=*-built-setup.exe;TranslucentTB.msixbundle"
 set "arguments="
 set "folder=Installer"
 

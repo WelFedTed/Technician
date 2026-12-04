@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds LocalSend from source (github.com/localsend/localsend) into Built\x64, the way its release workflows
+# Builds LocalSend from source (github.com/localsend/localsend) into Portable\x64, the way its release workflows
 # build the portable zip (build_zip_test.yml: flutter build windows, plus settings.json and the MSVC runtime DLLs
 # from the repo) and the command line exe (build_cli_exe_test.yml: cargo build --package localsend-cli, saved
 # beside the app as localsend.exe, the name update.cmd gives it in CLI\x64)

@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Snappy Driver Installer Origin from source (its Subversion trunk on SourceForge) into Built\x86_x64, the way
+# Builds Snappy Driver Installer Origin from source (its Subversion trunk on SourceForge) into Portable\x86_x64, the way
 # its Code::Blocks projects build the release exes, with MinGW GCC from MSYS2: project\Drivers.cbp's "Win32 Release"
 # (SDIO_R<rev>.exe) and "Win64 Release" (SDIO_x64_R<rev>.exe), each linking the 7-Zip library from
 # project\7zip\lib.cbp, and resources\install64.exe from project\install64\install64.cbp, all statically linked like

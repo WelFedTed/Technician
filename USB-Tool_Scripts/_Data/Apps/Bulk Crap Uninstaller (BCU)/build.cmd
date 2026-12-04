@@ -2,8 +2,8 @@
 
 title Build Bulk Crap Uninstaller
 
-rem Builds Bulk Crap Uninstaller from source into this app's Built folder (next to the official download, which update.cmd
-rem keeps in Installer / Portable, and which run.cmd starts). Needs: Visual Studio 2022 with the C++ x86/x64 tools and the .NET desktop build parts (.NET SDK, .NET Framework 4.8 SDK).
+rem Builds Bulk Crap Uninstaller from source into this app's Installer / Portable / CLI folders, in place of the official
+rem download there, which the next update gets again (see _Data\Apps\_Build-App.ps1). Needs: Visual Studio 2022 with the C++ x86/x64 tools and the .NET desktop build parts (.NET SDK, .NET Framework 4.8 SDK).
 rem See build.ps1 for the details and options, eg. build.cmd -Version x.y.z, -KeepWork or -WorkDir D:\Build
 
 rem clear PSModulePath so Windows PowerShell loads its own modules (it breaks if started from PowerShell 7)

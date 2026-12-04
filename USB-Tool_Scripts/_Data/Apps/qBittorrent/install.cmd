@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install qBittorrent
 
-set "application=qbittorrent_*_x64_setup.exe"
+set "application=*-built-setup.exe;qbittorrent_*_x64_setup.exe"
 set "arguments="
 set "folder=Installer"
 

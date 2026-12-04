@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds PeaZip from source (github.com/peazip/PeaZip) into Built\x64, the way its CI workflow builds it
+# Builds PeaZip from source (github.com/peazip/PeaZip) into Portable\x64, the way its CI workflow builds it
 # (.github/workflows/make.pas: lazbuild --add-package-link for each .lpk, then lazbuild --build-all for each .lpi,
 # with the Lazarus version .github/workflows/setup.ps1 names), laid out like the portable zip: peazip.exe, pea.exe,
 # dragdropfilesdll.dll and res\ (the helper programs, 7z, zstd, brotli..., ship prebuilt in the source's res folder).

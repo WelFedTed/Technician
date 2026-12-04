@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds GNU Wget from source (the GNU release archive from ftp.gnu.org) into Built\x64 and Built\x86, like the
+# Builds GNU Wget from source (the GNU release archive from ftp.gnu.org) into CLI\x64 and CLI\x86, like the
 # eternallybored.org builds update.cmd downloads: a single statically linked wget.exe with OpenSSL, zlib, PCRE2,
 # libpsl and c-ares, plus that site's two patches (taskbar progress bar, Windows certificate store) and the
 # system-wide wgetrc in C:\Windows (as its 1.25.0 build has). It uses MSYS2's MinGW compilers and its static

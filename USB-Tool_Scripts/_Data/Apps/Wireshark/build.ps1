@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Wireshark from source (gitlab.com/wireshark/wireshark) into Built\x64, the way its CI's "Windows x64
+# Builds Wireshark from source (gitlab.com/wireshark/wireshark) into Portable\x64, the way its CI's "Windows x64
 # Package" job (.gitlab-ci.yml) does: tools\make-version.py --set-release, CMake with ENABLE_LTO=OFF and MSVC,
 # RelWithDebInfo, with Qt (the CI's WINDOWS_QT_VERSION, with qt5compat and qtmultimedia, from aqtinstall like the CI)
 # and the prebuilt libraries CMake downloads itself (wireshark-x64-libs, kept in the tools folder); the result is

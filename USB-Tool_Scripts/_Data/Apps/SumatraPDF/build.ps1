@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds SumatraPDF from source (github.com/sumatrapdfreader/sumatrapdf) into Built\x64, Built\x86 and Built\ARM64,
+# Builds SumatraPDF from source (github.com/sumatrapdfreader/sumatrapdf) into Portable\x64, Portable\x86 and Portable\ARM64,
 # the way its release script (cmd\ci-build.ts) does: msbuild vs2022\SumatraPDF.sln, Release, target SumatraPDF:
 # the single, portable SumatraPDF.exe (what the portable versions have; the installer is the same program)
 # ARM64 is built only when Visual Studio has its ARM64 C++ tools (Microsoft.VisualStudio.Component.VC.Tools.ARM64)

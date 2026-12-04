@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title PowerShell 7
 
-set "application=PowerShell-*.msi"
+set "application=*-built-setup.exe;PowerShell-*.msi"
 set "arguments="
 set "folder=Installer"
 

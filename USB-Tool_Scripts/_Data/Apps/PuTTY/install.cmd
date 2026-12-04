@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install PuTTY
 
-set "application=putty-*installer.msi"
+set "application=*-built-setup.exe;putty-*installer.msi"
 set "arguments="
 set "folder=Installer"
 

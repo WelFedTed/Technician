@@ -2,10 +2,10 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Noctty from source (github.com/amanthanvi/noctty) into Built\x64 and Built\ARM64, the way its release
+# Builds Noctty from source (github.com/amanthanvi/noctty) into Portable\x64 and Portable\ARM64, the way its release
 # workflow does: scripts\build-package-windows.ps1 -Optimize ReleaseFast for each architecture (zig build, then
 # package-windows.ps1, which adds the pinned ConPTY redistributable and makes the portable zip), and the portable
-# zip's files are what goes into Built (not the Inno Setup installer; not code-signed).
+# zip's files are what's put in the app's folders (not the Inno Setup installer; not code-signed).
 # Needs: Zig (the version build.zig.zon asks for) and PowerShell 7 (this PC's pwsh, or a portable copy), both
 # downloaded into the tools folder when missing
 # Usage: build.cmd [-Version <x.y.z>] [-KeepWork] [-WorkDir <folder>]

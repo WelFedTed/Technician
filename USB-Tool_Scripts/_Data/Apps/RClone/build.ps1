@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds rclone from source (github.com/rclone/rclone) into Built\x64, Built\x86 and Built\ARM64, the way its
+# Builds rclone from source (github.com/rclone/rclone) into CLI\x64, CLI\x86 and CLI\ARM64, the way its
 # Windows releases are built (the CI's windows job: "make compile_all" = bin/cross-compile.go with the cmount tag,
 # -buildmode exe, no cgo, the version resource from bin/resource_windows.go), plus the files the release zip has
 # beside rclone.exe (README.txt, README.html and rclone.1 from the source; not git-log.txt)

@@ -2,11 +2,11 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds System Informer from source (github.com/winsiderss/systeminformer) into Built\x64, Built\x86 and Built\ARM64,
+# Builds System Informer from source (github.com/winsiderss/systeminformer) into Portable\x64, Portable\x86 and Portable\ARM64,
 # the way its release workflow (.github\workflows\msbuild.yml, build-release) does: NuGet restore of packages.config
 # (the Windows SDK / WDK packages), build\build_init.cmd (third-party libraries and CustomBuildTool, a .NET 10 tool),
 # then build\build_release.cmd (System Informer and its plugins for x86, x64 and ARM64, and the -bin.zip); each
-# Built\<arch> is that zip's amd64 / i386 / arm64 folder, as update.cmd uses the official one
+# Portable\<arch> is that zip's amd64 / i386 / arm64 folder, as update.cmd uses the official one
 # Differences: the kernel driver (KSystemInformer, ksi.dll) isn't built or signed: System Informer runs without it
 # (as with the official build when the driver is off), with fewer details about protected processes; the version's
 # last two numbers come from the build time, the way CustomBuildTool numbers its builds

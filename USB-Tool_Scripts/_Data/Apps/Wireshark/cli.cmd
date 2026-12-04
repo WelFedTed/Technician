@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Wireshark command line
 
-set "application=App\Wireshark\tshark.exe"
+set "application=App\Wireshark\tshark.exe;tshark.exe"
 set "arguments="
 set "folder=Portable"
 

@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Audacity
 
-set "application=AudacityPortable.exe"
+set "application=AudacityPortable.exe;bin\Audacity4.exe"
 set "arguments="
 set "folder=Portable"
 

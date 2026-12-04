@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install KeePassXC
 
-set "application=KeePassXC-*.msi"
+set "application=*-built-setup.exe;KeePassXC-*.msi"
 set "arguments="
 set "folder=Installer"
 

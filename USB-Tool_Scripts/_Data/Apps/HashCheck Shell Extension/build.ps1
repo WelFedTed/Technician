@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds the HashCheck Shell Extension from source (github.com/idrassi/HashCheck) into Built\x64 and Built\x86, the
+# Builds the HashCheck Shell Extension from source (github.com/idrassi/HashCheck) into Installer\x64 and Installer\x86, the
 # way its AppVeyor build makes the release versions (msbuild HashCheck.sln, Release|Win32 and Release|x64; only the
 # HashCheck and HashCheckPackageHost projects, not the C# unit tests)
 # Each folder has HashCheck.dll (with tbb12.dll for x64) and HashCheckPackageHost.exe: the files the official

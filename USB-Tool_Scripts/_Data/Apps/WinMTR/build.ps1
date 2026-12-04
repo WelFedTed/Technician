@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds WinMTR (WinMTR-refresh, github.com/leeter/WinMTR-refresh) from source into Built\x64 and Built\ARM64 (the
+# Builds WinMTR (WinMTR-refresh, github.com/leeter/WinMTR-refresh) from source into Portable\x64 and Portable\ARM64 (the
 # platforms of its releases), with its Visual Studio solution (WinMTR.sln, Release: static MFC, cppwinrt from vcpkg)
 # ARM64 is built only when Visual Studio has its ARM64 C++ tools and ARM64 MFC
 # Needs: Visual Studio 2022 with the C++ tools, MFC (Microsoft.VisualStudio.Component.VC.ATLMFC) and the C# compiler

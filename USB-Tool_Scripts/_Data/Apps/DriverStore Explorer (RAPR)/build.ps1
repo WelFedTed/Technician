@@ -1,4 +1,4 @@
-# Builds DriverStore Explorer from source (github.com/lostindark/DriverStoreExplorer) into Built\Any, the way its CI
+# Builds DriverStore Explorer from source (github.com/lostindark/DriverStoreExplorer) into Portable\Any, the way its CI
 # builds the release (.github\workflows\ci.yml: the release tag's version patched into AssemblyInfo, then MSBuild):
 # Rapr.exe (.NET Framework 4.7.2, with its libraries and translations embedded), Rapr.exe.config and Rapr.pdb
 # Needs: the .NET SDK (this PC's, or a portable copy), and MSBuild with the C# compiler from Visual Studio or its

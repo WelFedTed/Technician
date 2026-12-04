@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds the Bitwarden desktop app from source (github.com/bitwarden/clients, apps/desktop) into Built\x64, the
+# Builds the Bitwarden desktop app from source (github.com/bitwarden/clients, apps/desktop) into Portable\x64, the
 # way its release workflow (build-desktop.yml, windows) builds it: npm ci in the repo, the Rust native modules
 # (desktop_native: node build.js --release), npm run build:oss (the open source build), then electron-builder's
 # portable target (Bitwarden-Portable-<version>.exe, as in the release; not signed).

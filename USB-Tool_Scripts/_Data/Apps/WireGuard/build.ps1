@@ -2,8 +2,8 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds WireGuard for Windows from source (git.zx2c4.com/wireguard-windows) into Built\x64, Built\x86 and
-# Built\ARM64 with the project's own build.bat, which gets its pinned toolchain itself (Go, llvm-mingw, make,
+# Builds WireGuard for Windows from source (git.zx2c4.com/wireguard-windows) into Installer\x64, Installer\x86 and
+# Installer\ARM64 with the project's own build.bat, which gets its pinned toolchain itself (Go, llvm-mingw, make,
 # ImageMagick, wireguard-tools and the signed wireguard-nt driver, checked against their SHA-256) into the
 # source's .deps folder: wireguard.exe and wg.exe, the two programs the official MSI installs (not the MSI)
 # Needs: nothing installed (build.bat downloads its own toolchain)

@@ -3,7 +3,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 trap { Stop-Build $_ }
 
 # Builds the OpenVPN community client's installer (OpenVPN-<version>-I<nnn>-amd64.msi and -x86.msi, as update.cmd
-# downloads) from source into Built\x64 and Built\x86 (and Built\ARM64 when Visual Studio has its ARM64 C++ tools),
+# downloads) from source into Installer\x64 and Installer\x86 (and Installer\ARM64 when Visual Studio has its ARM64 C++ tools),
 # the way its build workflow does (github.com/OpenVPN/openvpn-build, .github/workflows/build.yaml and
 # windows-msi/build-and-package.ps1): openvpn-build at the release tag with its submodules (openvpn, openvpn-gui and
 # the vcpkg they're built with), OpenSSL, LZ4, LZO and pkcs11-helper from vcpkg, openvpn-gui and openvpn with their

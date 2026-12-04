@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install SumatraPDF
 
-set "application=SumatraPDF-*install.exe"
+set "application=*-built-setup.exe;SumatraPDF-*install.exe"
 set "arguments="
 set "folder=Installer"
 

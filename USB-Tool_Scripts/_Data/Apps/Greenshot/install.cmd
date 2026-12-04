@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install Greenshot
 
-set "application=Greenshot-INSTALLER-*.exe"
+set "application=*-built-setup.exe;Greenshot-INSTALLER-*.exe"
 set "arguments="
 set "folder=Installer"
 

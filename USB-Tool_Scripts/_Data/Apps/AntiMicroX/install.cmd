@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install AntiMicroX
 
-set "application=antimicrox-*-Windows-AMD64.exe"
+set "application=*-built-setup.exe;antimicrox-*-Windows-AMD64.exe"
 set "arguments="
 set "folder=Installer"
 

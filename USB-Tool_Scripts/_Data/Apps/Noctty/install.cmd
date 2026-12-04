@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Noctty
 
-set "application=noctty-*-setup.exe"
+set "application=*-built-setup.exe;noctty-*-setup.exe"
 set "arguments="
 set "folder=Installer"
 

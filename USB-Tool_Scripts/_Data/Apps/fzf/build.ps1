@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds fzf from source (github.com/junegunn/fzf) into Built\x64 and Built\ARM64, the way its releases are built
+# Builds fzf from source (github.com/junegunn/fzf) into CLI\x64 and CLI\ARM64, the way its releases are built
 # (GoReleaser's .goreleaser.yml: Go without cgo, -trimpath, version and commit stamped in: fzf.exe)
 # Needs: Go (this PC's when new enough for fzf's go.mod, otherwise a portable copy is downloaded)
 # Usage: build.cmd [-Version <x.y.z>] [-KeepWork] [-WorkDir <folder>]

@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Windows Terminal from source (github.com/microsoft/terminal) into Built\x64 and Built\x86 (and Built\ARM64
+# Builds Windows Terminal from source (github.com/microsoft/terminal) into Portable\x64 and Portable\x86 (and Portable\ARM64
 # when Visual Studio has its ARM64 C++ / UWP tools) like the portable zips update.cmd downloads, the way its release
 # pipeline does (build/pipelines/templates-v2/job-build-project.yml): NuGet restore, vcpkg (fmt, ms-gsl, jsoncpp,
 # CLI11, cmark), MSBuild of OpenConsole.slnx's Terminal\CascadiaPackage target (Release, WindowsTerminalBranding=Release,
@@ -90,7 +90,7 @@ foreach ($arch in @(
     New-Item -ItemType Directory -Path $unpackaged -Force | Out-Null
     & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $src 'build\scripts\New-UnpackagedTerminalDistribution.ps1') -TerminalAppX $msix.FullName -XamlAppX $xaml.FullName -Destination $unpackaged -MakeAppxPath $makeAppx.FullName
     if ($LASTEXITCODE -ne 0) { throw 'New-UnpackagedTerminalDistribution.ps1 failed' }
-    # (it makes a zip holding one folder, terminal-<version>; that folder is what goes into Built)
+    # (it makes a zip holding one folder, terminal-<version>; that folder is what's put in the app's folders)
     $zip = Get-ChildItem -LiteralPath $unpackaged -Filter '*.zip' | Select-Object -First 1
     if (-not $zip) { throw "New-UnpackagedTerminalDistribution.ps1 made no zip in $unpackaged" }
     $x = Join-Path $unpackaged 'x'

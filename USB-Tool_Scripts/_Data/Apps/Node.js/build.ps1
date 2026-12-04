@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Node.js from source (the release tarball from nodejs.org/dist, github.com/nodejs/node) into Built\x64, like
+# Builds Node.js from source (the release tarball from nodejs.org/dist, github.com/nodejs/node) into CLI\x64, like
 # the node-v<version>-win-x64.zip update.cmd downloads: node.exe, npm / npx / corepack and their node_modules,
 # nodevars.bat, install_tools.bat, LICENSE, README.md and CHANGELOG.md. It runs the project's own Windows build,
 # vcbuild.bat (BUILDING.md, "Windows"): "vcbuild release x64 package" - ClangCL (required since Node.js 24),

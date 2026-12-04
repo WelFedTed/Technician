@@ -1,5 +1,5 @@
 # Builds Christoph Schneegans' autounattend.xml generator library from source (github.com/cschneegans/unattend-generator)
-# into Built\Any: UnattendGenerator.dll (the code behind https://schneegans.de/windows/unattend-generator/, which
+# into Portable\Any: UnattendGenerator.dll (the code behind https://schneegans.de/windows/unattend-generator/, which
 # run.cmd opens) with Newtonsoft.Json.dll, and the project's Example.ps1, so answer files can be made offline from
 # PowerShell 7.4 or newer (not Windows PowerShell 5.1): Import-Module ...\UnattendGenerator.dll, then see Example.ps1
 # (The website itself isn't in the repository, and the project has no releases: this builds the master branch, the

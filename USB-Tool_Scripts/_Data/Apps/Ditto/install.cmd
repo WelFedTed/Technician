@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Ditto
 
-set "application=DittoSetup_*.exe"
+set "application=*-built-setup.exe;DittoSetup_*.exe"
 set "arguments="
 set "folder=Installer"
 

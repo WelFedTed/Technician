@@ -2,11 +2,11 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds AntiMicroX from source (github.com/AntiMicroX/antimicrox) into Built\x64, the way its release workflow
+# Builds AntiMicroX from source (github.com/AntiMicroX/antimicrox) into Portable\x64, the way its release workflow
 # (.github/workflows/release.yml, job build-windows-packages) builds the portable zip: MSYS2 mingw64 (toolchain,
 # Ninja, OpenSSL, CMake), the SDL2 package that workflow pins (installed with pacman -U), Qt 6 for MinGW 64-bit
 # (win64_mingw, which the workflow gets with install-qt-action / aqtinstall), then CMake with PORTABLE_WIN=ON and
-# its package target, whose ZIP (antimicrox-<ver>-PortableWindows-AMD64.zip) is unpacked into Built\x64:
+# its package target, whose ZIP (antimicrox-<ver>-PortableWindows-AMD64.zip) is unpacked into Portable\x64:
 # bin\antimicrox.exe with its Qt / SDL2 / OpenSSL / MinGW DLLs and bin\platforms\qwindows.dll, and share\antimicrox
 # (the controller database and translations). PORTABLE_WIN makes it keep its settings next to the program.
 # Difference: MSYS2 has since moved to OpenSSL 4, so the OpenSSL 3 DLLs the zip has come from MSYS2's newest 3.x

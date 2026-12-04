@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Audacity 4 from source (github.com/audacity/audacity, with its muse framework submodules) into Built\x64,
+# Builds Audacity 4 from source (github.com/audacity/audacity, with its muse framework submodules) into Portable\x64,
 # the way its Windows CI (.github/workflows/au4_build_windows.yml > ci_build.bat / ci_build.cmake) does: Qt 6 (the
 # CI's version and add-on modules, from download.qt.io with aqtinstall like the CI's install-qt-action), CMake +
 # Ninja with MSVC, RelWithDebInfo, AU4_BUILD_MODE=release, then "cmake --install" - the folder the installer ships

@@ -3,18 +3,18 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 trap { Stop-Build $_ }
 
 # Builds TestDisk and PhotoRec from source (the release archive from cgsecurity.org, github.com/cgsecurity/testdisk)
-# into Built\x64, the way the project's mingw-testdisk-copr.spec / compile.sh build it for MinGW (configure
+# into CLI\x64, the way the project's mingw-testdisk-copr.spec / compile.sh build it for MinGW (configure
 # --enable-missing-uuid-ok --enable-qt --enable-record-compilation-date), with MSYS2's MinGW GCC, ncurses, libjpeg,
 # zlib and Qt 5, laid out like the official win64 zip: testdisk_win.exe, photorec_win.exe, qphotorec_win.exe,
 # fidentify_win.exe, the DLLs they need, platforms\qwindows.dll, qt.conf and the text files.
 # Differences: the official zip's console programs are Cygwin builds (cygwin1.dll), these are MinGW ones like
 # qphotorec; no libntfs (NTFS file listing / undelete) and no libewf (E01 images), which compile.sh builds from old
 # sources that don't build here; only x64 (MSYS2 has no 32-bit Qt any more). Qt 6's lrelease makes the .qm files.
-# PhotoRec's build.cmd runs this script too (its Built folder gets the same files, as update.cmd gives both the same zip).
+# PhotoRec's build.cmd runs this script too (its own folders get the same files, as update.cmd gives both the same zip).
 # Needs: a portable MSYS2 (gcc, Qt 5, ncurses, libjpeg-turbo), downloaded into the tools folder when missing
 # Usage: build.cmd [-Version <x.y>] [-KeepWork] [-WorkDir <folder>]
 
-# (PhotoRec's build.ps1 sets these, so the build goes into its own Built folder)
+# (PhotoRec's build.ps1 sets these, so the build goes into its own folders)
 $appTitle = if ($env:TESTDISK_BUILD_NAME) { $env:TESTDISK_BUILD_NAME } else { 'TestDisk' }
 if (-not $Version) {
     # (the newest version on the download page update.cmd uses)

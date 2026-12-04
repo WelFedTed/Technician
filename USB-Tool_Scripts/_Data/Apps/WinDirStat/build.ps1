@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds WinDirStat from source (github.com/windirstat/windirstat) into Built\x64, Built\x86 and Built\ARM64, the way
+# Builds WinDirStat from source (github.com/windirstat/windirstat) into Portable\x64, Portable\x86 and Portable\ARM64, the way
 # its build.cmd does a production release: msbuild windirstat.sln, Release, PRODUCTION=1 (WinDirStat.exe, as in the
 # official WinDirStat.zip)
 # The project uses Visual Studio 2026's toolset (v145) and ATL: Visual Studio 2026 is used when it has those,

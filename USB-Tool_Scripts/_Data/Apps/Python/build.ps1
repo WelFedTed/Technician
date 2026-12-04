@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Python (CPython) from source (github.com/python/cpython) into Built\x64, Built\x86 and Built\ARM64:
+# Builds Python (CPython) from source (github.com/python/cpython) into Portable\x64, Portable\x86 and Portable\ARM64:
 # PCbuild\build.bat -e (which gets its own externals: OpenSSL, SQLite, Tcl/Tk, libffi, ...) for each platform, then
 # the PC\layout script makes the same kind of folder as the official python-<version>-<arch>.zip (the Python install
 # manager's package: python.exe, pythonw.exe, DLLs, Lib, libs, include, tcl, pip, venv, idle, __install__.json)

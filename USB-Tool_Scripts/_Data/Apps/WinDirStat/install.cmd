@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install WinDirStat
 
-set "application=WinDirStat-*.msi"
+set "application=*-built-setup.exe;WinDirStat-*.msi"
 set "arguments="
 set "folder=Installer"
 

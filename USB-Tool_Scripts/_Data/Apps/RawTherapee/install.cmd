@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title RawTherapee
 
-set "application=RawTherapee_*_release.exe"
+set "application=*-built-setup.exe;RawTherapee_*_release.exe"
 set "arguments="
 set "folder=Installer"
 

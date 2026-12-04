@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title BleachBit
 
-set "application=BleachBit-*-setup.exe"
+set "application=*-built-setup.exe;BleachBit-*-setup.exe"
 set "arguments="
 set "folder=Installer"
 

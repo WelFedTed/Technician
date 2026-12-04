@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds "Code - OSS" from source (github.com/microsoft/vscode) into Built\x64: the open source build of VS Code,
+# Builds "Code - OSS" from source (github.com/microsoft/vscode) into Portable\x64: the open source build of VS Code,
 # NOT the branded Microsoft "Visual Studio Code" that update.cmd downloads (that one adds Microsoft's product.json,
 # license, telemetry and marketplace settings, which aren't public). It's the equivalent of the portable zip,
 # built the way the project's Windows pipeline does (build/azure-pipelines/win32: pnpm install --frozen-lockfile,

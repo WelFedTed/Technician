@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Windows Terminal
 
-set "application=*.msixbundle"
+set "application=*-built-setup.exe;*.msixbundle"
 set "arguments="
 set "folder=Installer"
 

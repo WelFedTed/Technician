@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install MediaInfo
 
-set "application=MediaInfo_GUI_*.exe"
+set "application=*-built-setup.exe;MediaInfo_GUI_*.exe"
 set "arguments="
 set "folder=Installer"
 

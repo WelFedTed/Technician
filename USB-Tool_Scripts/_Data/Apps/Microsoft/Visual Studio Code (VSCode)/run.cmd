@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Visual Studio Code (VSCode)
 
-set "application=Code.exe"
+set "application=Code.exe;Code - OSS.exe"
 set "arguments="
 set "folder=Portable"
 

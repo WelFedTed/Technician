@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds DUDE (Duplicates Detector) from source (github.com/PJDude/dude) into Built\x64, the way its Windows CI job
+# Builds DUDE (Duplicates Detector) from source (github.com/PJDude/dude) into Portable\x64, the way its Windows CI job
 # does (pip install -r requirements.txt, icons.convert.bat, pyinstaller.run.bat): dude.exe, dudecmd.exe and their
 # internal folder, the same as the release's dude.v<version>.win.zip.
 # The project's version.py makes the version from the build time, so the release tag's version is used instead.

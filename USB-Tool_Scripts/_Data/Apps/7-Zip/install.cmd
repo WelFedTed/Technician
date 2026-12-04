@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install 7-Zip
 
-set "application=7z*.exe"
+set "application=*-built-setup.exe;7z*.exe"
 set "arguments="
 set "folder=Installer"
 

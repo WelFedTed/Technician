@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Ditto from source (github.com/sabrogden/Ditto) into Built\x64, the way its release workflow does (NuGet
+# Builds Ditto from source (github.com/sabrogden/Ditto) into Portable\x64, the way its release workflow does (NuGet
 # restore, msbuild CP_Main_10.sln Release|x64, rcedit sets the version), laid out like the portable zip
 # (DittoSetup\BuildPortableZIP.bat): Ditto.exe, ICU_Loader.dll, Addins, Language, Themes, the "portable" marker and the
 # Visual C++ / MFC runtime DLLs (from Visual Studio's redistributable folder)

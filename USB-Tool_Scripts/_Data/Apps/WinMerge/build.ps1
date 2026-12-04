@@ -2,8 +2,8 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds WinMerge from source (github.com/WinMerge/winmerge, with its submodules) into Built\x64, Built\x86 and
-# Built\ARM64, the way its CI workflow and BuildAll.cmd do: DownloadDeps.cmd, BuildTranslations.cmd, msbuild
+# Builds WinMerge from source (github.com/WinMerge/winmerge, with its submodules) into Portable\x64, Portable\x86 and
+# Portable\ARM64, the way its CI workflow and BuildAll.cmd do: DownloadDeps.cmd, BuildTranslations.cmd, msbuild
 # WinMerge.sln Release for each platform (as BuildBin.vs2022.cmd), then BuildArc.cmd's portable zip layout (the
 # WinMerge folder of winmerge-<version>-<platform>-exe.zip)
 # Like the official build, the parts that are separate projects come from their own releases, downloaded by

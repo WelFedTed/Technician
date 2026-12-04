@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install LocalSend
 
-set "application=LocalSend-*.exe"
+set "application=*-built-setup.exe;LocalSend-*.exe"
 set "arguments="
 set "folder=Installer"
 

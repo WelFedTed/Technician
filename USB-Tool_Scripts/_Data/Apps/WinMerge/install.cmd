@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install WinMerge
 
-set "application=WinMerge-*-Setup.exe"
+set "application=*-built-setup.exe;WinMerge-*-Setup.exe"
 set "arguments="
 set "folder=Installer"
 

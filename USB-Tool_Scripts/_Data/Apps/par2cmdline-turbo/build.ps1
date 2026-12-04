@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds par2cmdline-turbo from source (github.com/animetosho/par2cmdline-turbo) into Built\x64 and Built\ARM64 (the
+# Builds par2cmdline-turbo from source (github.com/animetosho/par2cmdline-turbo) into CLI\x64 and CLI\ARM64 (the
 # platforms of its releases), the way its release workflow does: msbuild par2cmdline.sln, Release: par2.exe
 # The releases are compiled with clang-cl (PlatformToolset=ClangCL); that's used when Visual Studio 2022 has it
 # (Microsoft.VisualStudio.Component.VC.Llvm.Clang + VC.Llvm.ClangToolset), otherwise Visual Studio's own compiler

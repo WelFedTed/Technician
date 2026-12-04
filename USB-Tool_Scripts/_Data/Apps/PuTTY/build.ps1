@@ -2,8 +2,8 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds PuTTY from source (the release source archive from the.earth.li) into Built\x64, Built\x86 and
-# Built\ARM64, the way its own build script (Buildscr) does: CMake, a static C runtime, the help file embedded,
+# Builds PuTTY from source (the release source archive from the.earth.li) into Portable\x64, Portable\x86 and
+# Portable\ARM64, the way its own build script (Buildscr) does: CMake, a static C runtime, the help file embedded,
 # and the same files as the official putty.zip (putty, plink, pscp, psftp, puttygen, pageant + putty.chm)
 # Differences: built with Visual Studio's cl (the official build uses clang-cl), and the help file (putty.chm) is
 # the official one (building it needs Halibut)

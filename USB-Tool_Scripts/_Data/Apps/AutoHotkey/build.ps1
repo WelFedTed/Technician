@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds AutoHotkey v2 from source (github.com/AutoHotkey/AutoHotkey) into Built\x86_x64: AutoHotkey32.exe and
+# Builds AutoHotkey v2 from source (github.com/AutoHotkey/AutoHotkey) into Portable\x86_x64: AutoHotkey32.exe and
 # AutoHotkey64.exe, the two programs in the official zip, built with the project's own solution (AutoHotkeyx.sln,
 # Release|Win32 and Release|x64). The zip's help file (AutoHotkeyDocs), dashboard scripts (AutoHotkeyUX) and
 # WindowSpy are separate projects, so they aren't included.

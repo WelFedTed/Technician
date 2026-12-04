@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Python
 
-set "application=python-*.exe"
+set "application=*-built-setup.exe;python-*.exe"
 set "arguments="
 set "folder=Installer"
 

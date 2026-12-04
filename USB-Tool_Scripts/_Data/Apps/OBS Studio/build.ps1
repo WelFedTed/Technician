@@ -3,7 +3,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 trap { Stop-Build $_ }
 
 # Builds OBS Studio from source (github.com/obsproject/obs-studio, with its submodules: obs-browser, obs-websocket,
-# ...) into Built\x64 (and Built\ARM64), the way its CI's .github/scripts/Build-Windows.ps1 does: "cmake --preset
+# ...) into Portable\x64 (and Portable\ARM64), the way its CI's .github/scripts/Build-Windows.ps1 does: "cmake --preset
 # windows-x64" (which downloads the prebuilt obs-deps, Qt 6 and CEF its buildspec names), "cmake --build" with
 # RelWithDebInfo, then "cmake --install" - the bin\64bit, data and (from OBS 33) core plugin folders of the portable zip.
 # Differences: Visual Studio 2022's generator (the preset asks for Visual Studio 2026, whose Build Tools here have

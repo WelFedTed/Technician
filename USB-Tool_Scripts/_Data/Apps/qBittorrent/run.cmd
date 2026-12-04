@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title qBittorrent
 
-set "application=qBittorrentPortable.exe"
+set "application=qBittorrentPortable.exe;qbittorrent.exe"
 set "arguments="
 set "folder=Portable"
 

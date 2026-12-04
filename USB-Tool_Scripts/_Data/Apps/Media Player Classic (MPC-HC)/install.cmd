@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install Media Player Classic (MPC-HC)
 
-set "application=MPC-HC.*.exe"
+set "application=*-built-setup.exe;MPC-HC.*.exe"
 set "arguments="
 set "folder=Installer"
 

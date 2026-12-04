@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Caffeine++ from source (github.com/XarisA/CaffeinePP) into Built\x86 (the platform of its release), with
+# Builds Caffeine++ from source (github.com/XarisA/CaffeinePP) into CLI\x86 (the platform of its release), with
 # its Visual Studio solution (caffeine++.sln, Release|x86): caffeine++.exe
 # Differences: built with Visual Studio 2022's toolset (v143) instead of the project's VS 2019 one (v142); like the
 # official one, it needs the Visual C++ (x86) runtime installed

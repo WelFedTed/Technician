@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds GitHub Desktop from source (github.com/desktop/desktop) into Built\x64, the way its CI workflow (ci.yml,
+# Builds GitHub Desktop from source (github.com/desktop/desktop) into Installer\x64, the way its CI workflow (ci.yml,
 # build) does on Windows: yarn (which also installs and builds the app's own packages), then yarn build:prod with
 # RELEASE_CHANNEL=production, which makes the packaged app folder dist\GitHubDesktop-win32-x64 (the files the
 # installer puts in %LOCALAPPDATA%\GitHubDesktop\app-<version>; yarn package, which only wraps that folder in the

@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Angry IP Scanner from source (github.com/angryip/ipscan) into Built\x86, the way its Windows CI job builds
+# Builds Angry IP Scanner from source (github.com/angryip/ipscan) into Portable\x86, the way its Windows CI job builds
 # the release (Gradle's win64 task: the jar with SWT for Windows, shrunk with ProGuard, joined to the project's
 # launcher exe with its version patched in by rcedit): ipscan-<version>-win.exe, the portable exe update.cmd
 # downloads (it needs Java installed to run, like the official one). The installer (win-installer, NSIS) isn't built.

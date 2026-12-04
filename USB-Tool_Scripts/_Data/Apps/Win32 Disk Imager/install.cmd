@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Win32 Disk Imager
 
-set "application=win32diskimager-*-install.exe"
+set "application=*-built-setup.exe;win32diskimager-*-install.exe"
 set "arguments="
 set "folder=Installer"
 

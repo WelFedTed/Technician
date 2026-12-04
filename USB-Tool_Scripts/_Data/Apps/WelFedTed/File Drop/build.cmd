@@ -2,8 +2,8 @@
 
 title Build File Drop
 
-rem Builds File Drop from source into this app's Built folder (next to the official download, which update.cmd
-rem keeps in Installer / Portable, and which run.cmd starts). Needs: Go, and Go 1.20.14 for the Windows 7 build (portable copies are downloaded when this PC lacks them).
+rem Builds File Drop from source into this app's Installer / Portable / CLI folders, in place of the official
+rem download there, which the next update gets again (see _Data\Apps\_Build-App.ps1). Needs: Go, and Go 1.20.14 for the Windows 7 build (portable copies are downloaded when this PC lacks them).
 rem See build.ps1 for the details and options, eg. build.cmd -Version x.y.z, -KeepWork or -WorkDir D:\Build
 
 rem clear PSModulePath so Windows PowerShell loads its own modules (it breaks if started from PowerShell 7)

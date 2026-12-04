@@ -1,4 +1,4 @@
-# Builds croc from source (github.com/schollz/croc) into Built\x64, Built\x86 and Built\ARM64, the way its
+# Builds croc from source (github.com/schollz/croc) into CLI\x64, CLI\x86 and CLI\ARM64, the way its
 # releases are built (Go, without cgo: croc.exe and croc-update.exe)
 # Needs: Go (this PC's when new enough for croc's go.mod, otherwise a portable copy is downloaded)
 # Usage: build.cmd [-Version <x.y.z>] [-KeepWork] [-WorkDir <folder>]

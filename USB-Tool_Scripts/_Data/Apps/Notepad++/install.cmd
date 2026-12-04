@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install Notepad++
 
-set "application=npp.*.Installer*.exe"
+set "application=*-built-setup.exe;npp.*.Installer*.exe"
 set "arguments="
 set "folder=Installer"
 

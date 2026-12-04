@@ -1,6 +1,6 @@
 # Builds Greenshot from source (github.com/greenshot/greenshot) the way its release workflow does
 # (.github\workflows\release.yml: MSBuild of src\Greenshot.sln, which also makes the Inno Setup installer, then
-# prepare-portable.ps1): the portable version into Built\Any and the installer into Built\x86
+# prepare-portable.ps1): the portable version into Portable\Any and the installer into Portable\x86
 # (The upload plugins' API keys are GitHub secrets, so Box, Dropbox, Flickr, Imgur, Photobucket and Google Photos
 # uploads won't work in this build until you set their ..._ClientId / ..._ClientSecret environment variables)
 # Needs: the .NET SDK (this PC's, or a portable copy), MSBuild with the C# compiler from Visual Studio or its Build

@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install Wireshark
 
-set "application=Wireshark-*.exe"
+set "application=*-built-setup.exe;Wireshark-*.exe"
 set "arguments="
 set "folder=Installer"
 

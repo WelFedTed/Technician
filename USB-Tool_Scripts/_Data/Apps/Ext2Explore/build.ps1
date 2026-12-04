@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Ext2Explore (Ext2Read) from source (github.com/mregmi/ext2read) into Built\x86, the way its README says to
+# Builds Ext2Explore (Ext2Read) from source (github.com/mregmi/ext2read) into Portable\x86, the way its README says to
 # build it on Windows: qmake ext2explore.pro and mingw32-make with Qt 5 and Qt's 32-bit MinGW; ext2explore.exe with
 # the Qt DLLs it needs beside it (windeployqt).
 # Differences: the official download (2.2.71) is a single exe built from an older Qt; the project has no release tag

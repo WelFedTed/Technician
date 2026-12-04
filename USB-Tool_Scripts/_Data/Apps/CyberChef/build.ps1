@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds CyberChef from source (github.com/gchq/CyberChef) into Built\Any, the way its release workflow does
+# Builds CyberChef from source (github.com/gchq/CyberChef) into Portable\Any, the way its release workflow does
 # (npm ci, then npx grunt prod): the offline page CyberChef_v<version>.html with its assets, modules and images,
 # the same files as the release zip.
 # Needs: Node.js (the version the workflow and .nvmrc pin, 24; a portable copy is downloaded when this PC has

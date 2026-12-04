@@ -3,7 +3,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 trap { Stop-Build $_ }
 
 # Builds the BIOS Master Password Generator (the bios-pw.org web page) from source (github.com/bacher09/pwgen-for-bios)
-# into Built\Any, the way its deploy workflow builds the site (npm ci, then webpack in production mode): index.html,
+# into Portable\Any, the way its deploy workflow builds the site (npm ci, then webpack in production mode): index.html,
 # favicon.ico and assets\ (the TypeScript bundle, bootstrap.min.css, images), the same files update.cmd saves from
 # bios-pw.org. (Built without the site's Google Analytics tag, since it's for offline use.)
 # It's TypeScript, not Python, and has no releases: it builds the main branch (-Version takes another branch or tag).

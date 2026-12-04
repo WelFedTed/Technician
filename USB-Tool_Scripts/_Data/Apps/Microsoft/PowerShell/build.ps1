@@ -1,4 +1,4 @@
-# Builds PowerShell 7 from source (github.com/PowerShell/PowerShell) into Built\x64, Built\x86 and Built\ARM64, like
+# Builds PowerShell 7 from source (github.com/PowerShell/PowerShell) into Portable\x64, Portable\x86 and Portable\ARM64, like
 # its release zips (PowerShell-<version>-win-<arch>.zip): with the project's own build module, the way its release
 # pipeline does (.pipelines\templates\windows-hosted-build.yml: Start-PSBuild -Runtime <rid> -Configuration Release
 # -Clean -PSModuleRestore -ReleaseTag <tag>, with -UseNuGetOrg for the public NuGet feed), then the zip's clean-up

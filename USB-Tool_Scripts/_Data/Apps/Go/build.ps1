@@ -2,9 +2,9 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds the Go toolchain from source (the release's source archive from go.dev/dl) into Built\x64, Built\x86 and
-# Built\ARM64, the way the official zips are made: src\make.bat -distpack (cmd/distpack), bootstrapped with an
-# installed Go; each Built folder holds what the official go<version>.windows-<arch>.zip has in its go folder
+# Builds the Go toolchain from source (the release's source archive from go.dev/dl) into CLI\x64, CLI\x86 and
+# CLI\ARM64, the way the official zips are made: src\make.bat -distpack (cmd/distpack), bootstrapped with an
+# installed Go; each build folder holds what the official go<version>.windows-<arch>.zip has in its go folder
 # Needs: Go to bootstrap with (this PC's when new enough, otherwise a portable copy is downloaded)
 # Usage: build.cmd [-Version <1.x.y>] [-KeepWork] [-WorkDir <folder>]
 

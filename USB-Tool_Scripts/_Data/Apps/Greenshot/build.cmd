@@ -2,8 +2,8 @@
 
 title Build Greenshot
 
-rem Builds Greenshot from source into this app's Built folder (next to the official download, which update.cmd
-rem keeps in Installer / Portable, and which run.cmd starts). Needs: the .NET SDK (a portable copy is downloaded when this PC has none), MSBuild with the C# compiler (Visual Studio or its Build Tools), Git.
+rem Builds Greenshot from source into this app's Installer / Portable / CLI folders, in place of the official
+rem download there, which the next update gets again (see _Data\Apps\_Build-App.ps1). Needs: the .NET SDK (a portable copy is downloaded when this PC has none), MSBuild with the C# compiler (Visual Studio or its Build Tools), Git.
 rem See build.ps1 for the details and options, eg. build.cmd -Version x.y.z, -KeepWork or -WorkDir D:\Build
 
 rem clear PSModulePath so Windows PowerShell loads its own modules (it breaks if started from PowerShell 7)

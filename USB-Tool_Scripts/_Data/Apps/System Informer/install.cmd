@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title System Informer
 
-set "application=systeminformer-*-setup.exe"
+set "application=*-built-setup.exe;systeminformer-*-setup.exe"
 set "arguments="
 set "folder=Installer"
 

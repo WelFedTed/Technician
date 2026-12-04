@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install AutoHotkey
 
-set "application=AutoHotkey_*_setup.exe"
+set "application=*-built-setup.exe;AutoHotkey_*_setup.exe"
 set "arguments="
 set "folder=Installer"
 

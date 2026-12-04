@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title SumatraPDF
 
-set "application=SumatraPDFPortable.exe"
+set "application=SumatraPDFPortable.exe;SumatraPDF.exe"
 set "arguments="
 set "folder=Portable"
 

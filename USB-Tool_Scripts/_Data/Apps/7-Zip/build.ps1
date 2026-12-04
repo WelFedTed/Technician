@@ -2,10 +2,10 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds 7-Zip from source (github.com/ip7z/7zip) into Built\x86, Built\x64 and Built\ARM64, the way its readme
+# Builds 7-Zip from source (github.com/ip7z/7zip) into Portable\x86, Portable\x64 and Portable\ARM64, the way its readme
 # (DOC\readme.txt) says the release binaries are built: nmake with the makefiles in CPP\7zip, for each platform
 # (only in the projects of the files below, not the Far plugin, 7zFM's standalone bundle, 7zz, ...)
-# Each Built\<arch> has the installed 7-Zip's programs (7z.exe, 7z.dll, 7zFM.exe, 7zG.exe, 7-zip.dll, 7z.sfx,
+# Each Portable\<arch> has the installed 7-Zip's programs (7z.exe, 7z.dll, 7zFM.exe, 7zG.exe, 7-zip.dll, 7z.sfx,
 # 7zCon.sfx; x64 also 7-zip32.dll, the 32-bit shell extension) and the command line ones from 7-Zip Extra
 # (7za.exe, 7za.dll, 7zxa.dll) and 7zr.exe, with License.txt
 # Differences: no Lang folder, help file (7-zip.chm) or History.txt (they aren't in the source)

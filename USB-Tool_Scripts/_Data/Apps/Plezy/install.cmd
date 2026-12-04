@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install Plezy
 
-set "application=plezy-windows-installer.exe"
+set "application=*-built-setup.exe;plezy-windows-installer.exe"
 set "arguments="
 set "folder=Installer"
 

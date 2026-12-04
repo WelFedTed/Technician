@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install ShareX
 
-set "application=ShareX-*-setup-x64.exe"
+set "application=*-built-setup.exe;ShareX-*-setup-x64.exe"
 set "arguments="
 set "folder=Installer"
 

@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds RustDesk from source (github.com/rustdesk/rustdesk) into Built\x64, the way its flutter-build.yml workflow
+# Builds RustDesk from source (github.com/rustdesk/rustdesk) into Portable\x64, the way its flutter-build.yml workflow
 # builds the Windows x64 release: the Flutter bridge (bridge.yml: flutter_rust_bridge_codegen), the vcpkg libraries
 # (x64-windows-static, at the workflow's vcpkg commit), "python build.py --portable --flutter --skip-portable-pack
 # --hwcodec --vram" with Rust 1.75, LLVM 15 and Flutter 3.24.5 with RustDesk's own Flutter engine and patch, then the

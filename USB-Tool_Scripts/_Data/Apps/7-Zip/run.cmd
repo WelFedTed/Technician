@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title 7-Zip
 
-set "application=7-ZipPortable.exe"
+set "application=7-ZipPortable.exe;7zFM.exe"
 set "arguments="
 set "folder=Portable"
 

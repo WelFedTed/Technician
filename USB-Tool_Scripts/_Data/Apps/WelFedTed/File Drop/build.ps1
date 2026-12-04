@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds File Drop from source (github.com/WelFedTed/file-drop) into Built\x64, the way its README's "Releasing"
+# Builds File Drop from source (github.com/WelFedTed/file-drop) into Portable\x64, the way its README's "Releasing"
 # section builds a release: file-drop.exe (current Go) and file-drop-win7.exe (Go 1.20.14, the last Go for
 # Windows 7 / 8, with go120.mod), each with its Windows resource from tools/mksyso
 # Needs: Go (this PC's when new enough for go.mod, otherwise a portable copy is downloaded) and Go 1.20.14 (a

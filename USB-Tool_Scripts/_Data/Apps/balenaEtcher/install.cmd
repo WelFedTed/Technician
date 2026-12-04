@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install balenaEtcher
 
-set "application=balenaEtcher-*.Setup.exe"
+set "application=*-built-setup.exe;balenaEtcher-*.Setup.exe"
 set "arguments="
 set "folder=Installer"
 

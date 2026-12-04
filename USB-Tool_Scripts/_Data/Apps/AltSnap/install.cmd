@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title AltSnap
 
-set "application=AltSnap*-inst.exe"
+set "application=*-built-setup.exe;AltSnap*-inst.exe"
 set "arguments="
 set "folder=Installer"
 

@@ -3,7 +3,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 trap { Stop-Build $_ }
 
 # Builds MKVToolNix from source (the release tarball from mkvtoolnix.download, codeberg.org/mbunkus/mkvtoolnix) into
-# Built\x64, laid out like the portable 7z update.cmd downloads (packaging/windows/populate_installer_dir.sh):
+# Portable\x64, laid out like the portable 7z update.cmd downloads (packaging/windows/populate_installer_dir.sh):
 # mkvmerge.exe, mkvinfo.exe, mkvextract.exe, mkvpropedit.exe, mkvtoolnix-gui.exe, tools\, data\ (with portable-app,
 # so it keeps its settings beside itself), doc\, locale\ and examples\.
 # The official Windows builds are cross-compiled on Linux with MXE; Building.for.Windows.md says it also builds on

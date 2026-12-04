@@ -2,8 +2,8 @@
 
 title Build CyberChef
 
-rem Builds CyberChef from source into this app's Built folder (next to the official download, which update.cmd
-rem keeps in Installer / Portable, and which run.cmd starts). Needs: Node.js 24 (downloaded if needed) and Git
+rem Builds CyberChef from source into this app's Installer / Portable / CLI folders, in place of the official
+rem download there, which the next update gets again (see _Data\Apps\_Build-App.ps1). Needs: Node.js 24 (downloaded if needed) and Git
 rem See build.ps1 for the details and options, eg. build.cmd -Version x.y.z, -KeepWork or -WorkDir D:\Build
 
 rem clear PSModulePath so Windows PowerShell loads its own modules (it breaks if started from PowerShell 7)

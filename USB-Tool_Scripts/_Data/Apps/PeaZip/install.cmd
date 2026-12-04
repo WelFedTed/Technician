@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install PeaZip
 
-set "application=peazip-*.exe"
+set "application=*-built-setup.exe;peazip-*.exe"
 set "arguments="
 set "folder=Installer"
 

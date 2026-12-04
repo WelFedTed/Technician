@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Nmap from source (the release tarball from nmap.org/dist, github.com/nmap/nmap) into Built\x86, the way its
+# Builds Nmap from source (the release tarball from nmap.org/dist, github.com/nmap/nmap) into Installer\x86, the way its
 # Windows build does (mswin32\Build.bat and mswin32\Makefile): PCRE2 and libdnet with CMake, then MSBuild of
 # mswin32\nmap.sln (Release, Win32: nmap, ncat, nping, nsock, nbase, liblua, libssh2, zlib, ...), then the files the
 # Makefile's "stage-common" step puts beside nmap.exe (nmap-services, nmap-os-db and the other data files, scripts\,

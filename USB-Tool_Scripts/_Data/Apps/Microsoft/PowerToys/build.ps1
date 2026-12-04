@@ -2,11 +2,11 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds PowerToys from source (github.com/microsoft/PowerToys) into Built\x64 (and Built\ARM64 when Visual Studio
+# Builds PowerToys from source (github.com/microsoft/PowerToys) into Installer\x64 (and Installer\ARM64 when Visual Studio
 # has its ARM64 C++ tools), the way its CI pipeline builds the main solution (.pipelines/v2/templates/
 # job-build-project.yml): nuget restore of packages.config, then MSBuild of PowerToys.slnx with "-restore -graph
 # /p:RestorePackagesConfig=true /p:CIBuild=true" (Release, no tests), with Visual Studio 2026 (the pipeline's
-# vsVersion 18.0) and the .NET 10 SDK. Built\<arch> gets the built program folder (PowerToys.exe, the modules and
+# vsVersion 18.0) and the .NET 10 SDK. Installer\<arch> gets the built program folder (PowerToys.exe, the modules and
 # WinUI3Apps\), without the .pdb / .lib files.
 # Differences: no installer (tools/build/build-installer.ps1 signs the MSIX parts with a certificate it adds to the
 # user's certificate store and builds WiX 5 bundles, so it isn't run); not code-signed, so the parts that need

@@ -2,8 +2,8 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Notepad++ from source (github.com/notepad-plus-plus/notepad-plus-plus) into Built\x64, Built\x86 and
-# Built\ARM64, the way its CI workflow does (msbuild PowerEditor\visual.net\notepadPlus.sln, Release, with Scintilla
+# Builds Notepad++ from source (github.com/notepad-plus-plus/notepad-plus-plus) into Portable\x64, Portable\x86 and
+# Portable\ARM64, the way its CI workflow does (msbuild PowerEditor\visual.net\notepadPlus.sln, Release, with Scintilla
 # and Lexilla), laid out like the official portable zip (PowerEditor\installer\packageAll.bat): notepad++.exe with
 # its model xml files, localization, themes, autoCompletion, functionList and userDefineLangs
 # Differences: no plugins (NppExport, mimeTools, NppConverter), Plugins Admin (nppPluginList.dll) or updater (GUP):

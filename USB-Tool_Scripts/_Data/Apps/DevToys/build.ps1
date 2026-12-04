@@ -1,6 +1,6 @@
 # Builds DevToys from source (github.com/DevToys-app/DevToys) the way its NUKE pipeline (src\build\Build.cs, target
 # PublishApp) makes the portable downloads: the DevToys app (WPF + Blazor, self-contained, unpackaged) into
-# Built\x64, Built\x86 and Built\ARM64, and the DevToys command line (single-file DevToys.CLI.exe) into Built\<arch>\CLI,
+# Portable\x64, Portable\x86 and Portable\ARM64, and the DevToys command line (single-file DevToys.CLI.exe) into CLI\<arch>,
 # each with the built-in tools plugin in Plugins\DevToys.Tools, as the release has it: that's a separate project
 # (github.com/DevToys-app/DevToys.Tools, no tags), built here from its last commit before the DevToys release's
 # commit and packed like its NuGet package (DevToys.Tools <x.y.z>-preview), then unpacked there
@@ -86,6 +86,6 @@ foreach ($arch in @(@{ Rid = 'win-x64'; Platform = 'x64'; Folder = 'x64' }, @{ R
         Copy-Item -LiteralPath (Join-Path $src 'LICENSE.md') -Destination $dir
     }
     Publish-Build -From $appOut -Arch $arch.Folder -Version $ver -Note "Source: https://github.com/$repo, tag $tag (portable app); plugin DevToys.Tools $pluginVersion from https://github.com/DevToys-app/DevToys.Tools commit $toolsCommit"
-    Publish-Build -From $cliOut -Arch "$($arch.Folder)\CLI" -Version $ver -Note "Source: https://github.com/$repo, tag $tag (portable command line); plugin DevToys.Tools $pluginVersion from https://github.com/DevToys-app/DevToys.Tools commit $toolsCommit"
+    Publish-Build -From $cliOut -Arch $arch.Folder -Kind CLI -Version $ver -Note "Source: https://github.com/$repo, tag $tag (portable command line); plugin DevToys.Tools $pluginVersion from https://github.com/DevToys-app/DevToys.Tools commit $toolsCommit"
 }
 Complete-Build

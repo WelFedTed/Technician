@@ -1,4 +1,4 @@
-# Builds NAPS2 from source (github.com/cyanfish/naps2) into Built\x64, with the project's own build tool the way its
+# Builds NAPS2 from source (github.com/cyanfish/naps2) into Portable\x64, with the project's own build tool the way its
 # portable zip is made (NAPS2.Tools "pkg zip": dotnet publish of NAPS2 (WinForms), NAPS2.Console and the 32-bit
 # TWAIN worker, the portable launcher, then the zip's layout): NAPS2.Portable.exe, App\ and Data\
 # Needs: the .NET 10 SDK (this PC's, or a portable copy)

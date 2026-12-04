@@ -3,7 +3,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 trap { Stop-Build $_ }
 
 # Builds the MediaInfo command line tool from source (github.com/MediaArea/MediaInfo, with MediaInfoLib, ZenLib and
-# MediaArea's zlib next to it) into Built\x64, Built\x86 and Built\ARM64, with its own release scripts:
+# MediaArea's zlib next to it) into CLI\x64, CLI\x86 and CLI\ARM64, with its own release scripts:
 # Release\Build_CLI_Windows.ps1 (msbuild Project\MSVC2022\MediaInfo.sln, MediaInfo-CLI, static runtime), then the
 # files Release_CLI_Windows.ps1 puts in the official MediaInfo_CLI zip (MediaInfo.exe, Plugin, License, History,
 # ReadMe, Contrib)
@@ -53,6 +53,6 @@ foreach ($arch in @(@{ Platform = 'x64'; Folder = 'x64' }, @{ Platform = 'Win32'
     Copy-Item -LiteralPath (Join-Path $src 'History_CLI.txt') -Destination (Join-Path $out 'History.txt')
     Copy-Item -LiteralPath (Join-Path $src 'Release\ReadMe_CLI_Windows.txt') -Destination (Join-Path $out 'ReadMe.txt')
     Copy-Item -LiteralPath (Join-Path $src 'Contrib\CLI_Help.doc') -Destination (Join-Path $out 'Contrib')
-    Publish-Build -From $out -Arch $arch.Folder -Version $ver -Note "Source: https://github.com/MediaArea/MediaInfo, tag $tag (the command line tool, without LIBCURL.DLL)"
+    Publish-Build -From $out -Arch $arch.Folder -Kind CLI -Version $ver -Note "Source: https://github.com/MediaArea/MediaInfo, tag $tag (the command line tool, without LIBCURL.DLL)"
 }
 Complete-Build

@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install Visual Studio Code (VSCode)
 
-set "application=VSCodeSetup-*.exe"
+set "application=*-built-setup.exe;VSCodeSetup-*.exe"
 set "arguments="
 set "folder=Installer"
 

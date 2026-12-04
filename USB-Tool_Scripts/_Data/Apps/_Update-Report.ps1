@@ -477,6 +477,8 @@ foreach ($app in $apps) {
         $mirrorTag = if (@($part.mirror | Where-Object { $_ }).Count) { " <span class=`"dim`" title=`"$(Enc ((@($part.mirror) -join '; ')))`">via MajorGeeks</span>" } else { '' }
         # (damaged files repaired from the parity data, before it was checked: see Test-AppIntegrity in _Update-App.ps1)
         if ($part.repaired) { $mirrorTag += " <span class=`"dim`" title=`"$(Enc $part.repaired)`">repaired</span>" }
+        # (built from source with its build.ps1, as its download failed: why, when the mouse is over it)
+        if ($part.fromSource) { $mirrorTag += " <span class=`"dim`" title=`"$(Enc $part.fromSource)`">built from source</span>" }
         [void]$allRows.Append("<tr data-status=`"$($part.status)`"><td>$(Enc (Show $app.Name))</td><td>$(Enc $(if ($part.type) { $part.type } else { $part.part }))$mirrorTag</td><td>$(Badge $part.status)</td><td>$(Version $part.version $part.built)</td><td class=`"num`">$(Span ([TimeSpan]::FromSeconds([double]$part.seconds)))</td></tr>")
     }
 }

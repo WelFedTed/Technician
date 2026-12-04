@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds the Godot editor from source (github.com/godotengine/godot) into Built\x64, Built\x86 and Built\ARM64, the
+# Builds the Godot editor from source (github.com/godotengine/godot) into Portable\x64, Portable\x86 and Portable\ARM64, the
 # way its Windows CI (.github/workflows/windows_builds.yml) does: SCons, target=editor production=yes, with the
 # Direct3D 12 (Mesa NIR, Agility SDK, PIX), ANGLE, WinRT and AccessKit parts its install_*.py scripts download.
 # Like the official zip: Godot_v<ver>-stable_win64.exe and its _console.exe (win32 / windows_arm64 for the others).

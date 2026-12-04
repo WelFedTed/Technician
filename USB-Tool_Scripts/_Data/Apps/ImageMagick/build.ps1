@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds ImageMagick 7 from source (github.com/ImageMagick/ImageMagick) into Built\x64 and Built\x86 (and Built\ARM64
+# Builds ImageMagick 7 from source (github.com/ImageMagick/ImageMagick) into Installer\x64 and Installer\x86 (and Installer\ARM64
 # when Visual Studio has its ARM64 C++ tools) like the "portable" Q16-HDRI build of its release workflow
 # (.github/workflows/release.yml, windows_portable): magick.exe statically linked (with the static C runtime), its
 # .xml config files, sRGB.icc, NOTICE.txt and LICENSE.txt. The release workflow downloads its third-party libraries

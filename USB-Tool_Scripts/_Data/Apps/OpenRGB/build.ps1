@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds OpenRGB from source (gitlab.com/CalcProgrammer1/OpenRGB) into Built\x64 and Built\x86, the way its CI
+# Builds OpenRGB from source (gitlab.com/CalcProgrammer1/OpenRGB) into Portable\x64 and Portable\x86, the way its CI
 # (.gitlab-ci.yml) runs scripts\build-windows.bat: qmake OpenRGB.pro CONFIG+=release and jom with MSVC, then
 # windeployqt with the same options, plus the dependency DLLs and PawnIO modules OpenRGB.pro copies (from the repo's
 # dependencies folder), like the official "OpenRGB Windows 64-bit" / "32-bit" zips.

@@ -1,4 +1,4 @@
-# Builds ShareX from source (github.com/ShareX/ShareX) into Built\x64, the way its release workflow makes the portable
+# Builds ShareX from source (github.com/ShareX/ShareX) into Portable\x64, the way its release workflow makes the portable
 # version (.github\workflows\build.yml: dotnet build + publish of the self-contained Release x64 build, FFmpeg from
 # BtbN's FFmpeg-Builds, then ShareX.Setup's CreatePortable job): ShareX.exe with the .NET runtime, ffmpeg.exe, the
 # Languages and Licenses folders and the "Portable" marker file

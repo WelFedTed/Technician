@@ -1,5 +1,5 @@
 # Builds Eraser from source (the Subversion repository at https://svn.code.sf.net/p/eraser/code, trunk/eraser, at the
-# revision of the newest release in winget's manifests: its version is 6.2.0.<revision>) into Built\x86 and Built\x64, the
+# revision of the newest release in winget's manifests: its version is 6.2.0.<revision>) into Installer\x86 and Installer\x64, the
 # way Eraser.msbuild's Build target does (Eraser.sln, Release, x86 and x64): Eraser.exe and its libraries, plugins
 # and shell extension (x64 only: the solution's x86 build has none) (the official download is the installer made from these by Installer\*.wixproj, with WiX 3)
 # (The projects' UpdateVersions.bat needs TortoiseSVN's SubWCRev to fill in the revision; it's replaced with one that

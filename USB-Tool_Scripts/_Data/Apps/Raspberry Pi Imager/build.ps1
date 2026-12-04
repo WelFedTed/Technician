@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Raspberry Pi Imager from source (github.com/raspberrypi/rpi-imager) into Built\x64, the way its BUILDING.md
+# Builds Raspberry Pi Imager from source (github.com/raspberrypi/rpi-imager) into Installer\x64, the way its BUILDING.md
 # builds it on Windows: CMake (src\CMakeLists.txt, MinSizeRel) with Qt 6.11 for MinGW 64-bit and Qt's MinGW 13.1,
 # building the rpi-imager target, whose post-build step lays out build\deploy with windeployqt (rpi-imager.exe,
 # rpi-imager-callback-relay.exe, rpi-imager-cli.cmd, the WinUSB .inf, the Qt DLLs and QML) - what the installer ships.

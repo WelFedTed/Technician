@@ -1,4 +1,4 @@
-# Builds mRemoteNG from source (github.com/mRemoteNG/mRemoteNG) into Built\x64 and Built\ARM64, like its nightly
+# Builds mRemoteNG from source (github.com/mRemoteNG/mRemoteNG) into Portable\x64 and Portable\ARM64, like its nightly
 # release's self-contained ("-SC") zips (.github\workflows\Build_mR-NB.yml: dotnet restore, then Visual Studio's
 # MSBuild with the "Release Self-Contained" configuration): mRemoteNG.exe with the .NET 10 runtime beside it
 # (The version is the one in the tag's Properties\AssemblyInfo.cs; the workflow regenerates it with T4 first, which

@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title mRemoteNG
 
-set "application=mRemoteNG-Installer-*.msi"
+set "application=*-built-setup.exe;mRemoteNG-Installer-*.msi"
 set "arguments="
 set "folder=Installer"
 

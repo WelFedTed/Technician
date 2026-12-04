@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install Audacity
 
-set "application=audacity-win-*.msi"
+set "application=*-built-setup.exe;audacity-win-*.msi"
 set "arguments="
 set "folder=Installer"
 

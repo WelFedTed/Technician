@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Notepad++
 
-set "application=Notepad++Portable.exe"
+set "application=Notepad++Portable.exe;notepad++.exe"
 set "arguments="
 set "folder=Portable"
 

@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds qBittorrent from source (github.com/qbittorrent/qBittorrent) into Built\x64, the way its Windows CI
+# Builds qBittorrent from source (github.com/qbittorrent/qBittorrent) into Portable\x64, the way its Windows CI
 # (.github/workflows/ci_windows.yaml) does: OpenSSL, zlib and b2 from vcpkg (an x64-windows-static-md-release
 # triplet), the Boost headers, libtorrent 2.0.x (the version and Boost the CI pairs) built with CMake + Ninja, Qt 6
 # (the CI's version: qtbase, qtsvg, qttools, qtimageformats) from download.qt.io, then qBittorrent with CMake + Ninja

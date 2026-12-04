@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Wireshark
 
-set "application=WiresharkPortable64.exe"
+set "application=WiresharkPortable64.exe;Wireshark.exe"
 set "arguments="
 set "folder=Portable"
 

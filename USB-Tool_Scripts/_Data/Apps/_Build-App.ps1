@@ -1,8 +1,16 @@
 # _Build-App.ps1 - shared helpers for the apps' build.ps1 scripts (dot-sourced: . "$PSScriptRoot\..\_Build-App.ps1")
 # --------------------------------------------------
-# A build.ps1 builds its app from source into the app's Built folder (eg. _Data\Apps\WinDirStat\Built\x64), next
-# to the official download that update.cmd keeps in Installer / Portable. update.cmd never touches Built, and
-# run.cmd / install.cmd keep starting the official build.
+# A build.ps1 builds its app from source into the app's own Installer / Portable / CLI folders, in place of the
+# official download there (eg. _Data\Apps\WinDirStat\Portable\x64), so run.cmd / install.cmd / cli.cmd start it:
+#   - Portable / CLI: when the build has the file that run.cmd / cli.cmd starts (its application setting)
+#   - Installer: an installer the build made itself, when it's what install.cmd starts; otherwise, for an app whose
+#     portable build was put in Portable, an installer made from that with Inno Setup (<app>-<version>-<arch>-
+#     built-setup.exe, which install.cmd looks for first), installing it in Program Files with a Start menu shortcut
+#   - each into the build folder update.cmd keeps that build in (its -Into, eg. x64 or x86_x64); a folder of a kind
+#     the build makes nothing for is left as it was
+# Each folder it fills gets a version file saying it was built from source (from-source=<tag>), and its checksums
+# and parity data written again. update.cmd's next update downloads the official release over it (a build is only
+# what's there until then), and when a download fails, _Update-App.ps1 runs build.ps1 instead (see its usage).
 #
 # Each build.ps1 starts with: param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 #                            . "$PSScriptRoot\..\_Build-App.ps1"   (..\..\ for an app in a group folder)
@@ -14,7 +22,13 @@
 #                      full, with the portable tools in _Data\Temp\Build-_tools then). Only folders the build made
 #                      (with a USB-Tool-Build.txt in them) are ever removed.
 #   -KeepWork          keep the work folder afterwards (eg. to look at the build files; the next build starts afresh)
-#   -Yes               install missing Visual Studio parts without asking first
+#   -Yes               (kept for older scripts: missing build tools are always installed now, see below)
+# Environment variables:
+#   USB_TOOL_BUILD_FOR=<Installer|Portable|CLI>   set by _Update-App.ps1 when a download failed: when this release's
+#                      already been built from source (a from-source=<tag> version file of an earlier run), it isn't
+#                      built again (exit code 0)
+#   USB_TOOL_BUILD_NO_INSTALL=1                   install nothing (Visual Studio Build Tools, Inno Setup): a build that
+#                      needs them then fails, saying what to install
 # and uses these:
 #   Start-Build -Name <app> [-NeedGB <n>]        work folder, free space check; sets $Work
 #   Get-LatestGitHubTag <owner/repo> [-Pre] [-Match <regex>]
@@ -27,11 +41,16 @@
 #   Use-NodeVersion <24 | 24.22.1>               the Node.js version a project pins (Use-Tool node takes any newer one)
 #   Invoke-Checked <exe> <args...>               runs it and fails the build on a non-zero exit code
 #   Add-NuGetOrg <folder>                        a NuGet.Config there with nuget.org (some PCs' own config has no sources)
-#   Publish-Build -From <folder> -Arch x64 -Version <v> [-Files <names>] [-Note <text>]   copies the result into Built\<arch>
-#   Complete-Build                               removes the work folder (unless -KeepWork) and says where the build is
+#   Publish-Build -From <folder or file> -Arch x64 -Version <v> [-Files <names>] [-Note <text>] [-Kind CLI]
+#                                                copies the result into the app's Installer / Portable / CLI folders
+#                                                (see above; -Kind: only into that one)
+#   Complete-Build                               writes their checksums, removes the work folder (unless -KeepWork)
+#                                                and says where the build is
 # Portable toolchains are kept between builds in %TEMP%\USB-Tool-Build\_tools, so the next build is faster (MSYS2 in
 # %SystemDrive%\USB-Tool-Build\msys64 instead when that path has spaces or non-ASCII characters, which MSYS2 can't use).
-# Nothing is installed on the PC, except Visual Studio parts (which it asks about first, unless -Yes).
+# Only two things are ever installed on the PC, when a build needs them and they're missing (unless
+# USB_TOOL_BUILD_NO_INSTALL=1): Visual Studio 2022 Build Tools with the parts a build needs (winget; Windows asks for
+# admin), and Inno Setup 6 for this user (winget; no admin), which makes the installers.
 #
 # Windows PowerShell gotchas when passing options to programs (found while writing the build scripts):
 #   - quote an argument with a comma ('-tags a,b'), a dot after a colon or equals ('-modfile=go120.mod') or a
@@ -50,6 +69,18 @@ $script:curl = Join-Path $env:SystemRoot 'System32\curl.exe'
 $script:buildRoot = Join-Path $env:TEMP 'USB-Tool-Build'
 # (in each work folder the build makes, so only those are ever removed)
 $script:workMarker = 'USB-Tool-Build.txt'
+# (_Data\Apps, for _Update-App.ps1, which writes the checksums of the folders the build is put in)
+$script:helpersDir = $PSScriptRoot
+# (the release being built, from Get-LatestGitHubTag; the app folders the build's been put in; the build folders
+# emptied for it so far, so a second arch's build doesn't remove the first's; the installers made)
+$script:sourceTag = ''
+$script:published = @()
+$script:filledKinds = [ordered]@{}
+$script:cleared = @{}
+$script:installerRank = @{}
+$script:kinds = $null
+$script:iscc = $null
+$inProgressName = 'update-in-progress.txt'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 # the tools folder, and MSYS2's folder in it; MSYS2 doesn't work in a path with spaces or non-ASCII characters (as
@@ -70,6 +101,8 @@ function Fail([string]$message) { Say ''; Say "FAILED: $message"; exit 1 }
 function Stop-Build($errorRecord) {
     Say ''
     Say "FAILED: $($errorRecord.Exception.Message)"
+    # (an arch's build already put in place, eg. x64's before ARM64's failed, is kept: its checksums are written)
+    try { Write-BuildChecksums } catch { }
     if ($script:Work -and (Test-Path -LiteralPath $script:Work)) { Say "(the source and build files are in $($script:Work); build.cmd removes them next time)" }
     Say "(the portable tools are kept in $($script:toolsDir) for the next builds; if one of them is broken, eg. after its download was cut off, delete its folder there)"
     exit 1
@@ -126,6 +159,22 @@ function Start-Build([string]$Name, [int]$NeedGB = 2) {
     $script:appName = $Name
     $script:appDir = Split-Path -Parent $MyInvocation.PSCommandPath
     if (-not $script:appDir) { $script:appDir = $PSScriptRoot }
+    # (run by _Update-App.ps1 as a download failed: this release was already built from source by an earlier run, so
+    # it isn't built again; any folder it didn't fill then, it won't now either)
+    if ($env:USB_TOOL_BUILD_FOR -and $script:sourceTag) {
+        $earlier = foreach ($kindName in 'Installer', 'Portable', 'CLI') {
+            Get-ChildItem -LiteralPath (Join-Path $script:appDir $kindName) -Filter '*.version' -File -ErrorAction SilentlyContinue |
+                Where-Object { @(Get-Content -LiteralPath $_.FullName) -contains "from-source=$($script:sourceTag)" }
+        }
+        if ($earlier) {
+            Say "Already built from source: $($script:sourceTag) (in $(@($earlier | ForEach-Object { Split-Path -Leaf $_.DirectoryName }) -join ', ')), so it isn't built again"
+            exit 0
+        }
+        # (or built on this PC, making nothing the launchers start: see Complete-Build)
+        if (@(Get-Content -LiteralPath (Get-NothingNote $Name) -ErrorAction SilentlyContinue) -contains "nothing=$($script:sourceTag)") {
+            Fail "$($script:sourceTag) was built on this PC already, and made nothing this app's run.cmd / cli.cmd / install.cmd start, so it isn't built again"
+        }
+    }
     $folderName = $Name -replace '[\\/:*?"<>|]', '_'
     # (_Data\Temp: up from the app's folder to _Data\Apps, for apps in a group folder too)
     $apps = $script:appDir; while ($apps -and (Split-Path -Leaf $apps) -ne 'Apps') { $apps = Split-Path -Parent $apps }
@@ -173,7 +222,14 @@ function Start-Build([string]$Name, [int]$NeedGB = 2) {
 
 # the newest release's tag (from the API, or the releases pages when its hourly limit has run out)
 # -Pre: a pre-release will do too; -Match: only a tag that matches this regex
+# (the first one found is the release being built: see Start-Build and Publish-Build)
 function Get-LatestGitHubTag([string]$repo, [switch]$Pre, [string]$Match) {
+    $tag = Find-LatestGitHubTag $repo -Pre:$Pre -Match $Match
+    if (-not $script:sourceTag) { $script:sourceTag = $tag }
+    return $tag
+}
+
+function Find-LatestGitHubTag([string]$repo, [switch]$Pre, [string]$Match) {
     $wanted = { param($tag, $isPre) ($Pre -or -not $isPre) -and (-not $Match -or $tag -match $Match) }
     try {
         if ($Pre -or $Match) {
@@ -288,8 +344,9 @@ function Expand-Archive7([string]$archive, [string]$to) {
 
 # loads a Visual Studio's build environment (cl, msbuild, the Windows SDK) into this script, like its Developer
 # Command Prompt. -Version picks a range (eg. '[17.0,18.0)' for Visual Studio 2022, which most projects target);
-# -Components are the parts it must have (default: the C++ tools). Missing: says what to install, or installs
-# Visual Studio 2022 Build Tools with winget (asks first, unless -Yes; needs admin).
+# -Components are the parts it must have (default: the C++ tools). Missing: installs Visual Studio 2022 Build Tools
+# with those parts with winget (several GB; Windows asks for admin), unless USB_TOOL_BUILD_NO_INSTALL=1 or the build
+# needs another Visual Studio version, when it says what to install.
 function Use-VisualStudio([string]$Arch = 'x64', [string]$Version, [string[]]$Components = @('Microsoft.VisualStudio.Component.VC.Tools.x86.x64')) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     # (vcvarsall runs vswhere itself, so it's put on the PATH)
@@ -307,13 +364,25 @@ function Use-VisualStudio([string]$Arch = 'x64', [string]$Version, [string[]]$Co
         Say "This build needs $what."
         # (the Build Tools winget offers are Visual Studio 2022's, so only when that version will do)
         $winget = if (-not $Version -or $Version -like '`[17.*') { Get-Command winget.exe -ErrorAction SilentlyContinue }
-        $answer = if ($Yes) { 'y' } elseif ($winget) { Read-Host 'Install Visual Studio 2022 Build Tools with those parts now (several GB, asks for admin)? [y/N]' } else { 'n' }
-        if ($answer -match '^y' -and $winget) {
+        if ($winget -and $env:USB_TOOL_BUILD_NO_INSTALL -ne '1') {
+            Say 'Installing Visual Studio 2022 Build Tools with those parts with winget (several GB, and 10-30 minutes; Windows asks for admin)...'
             $add = ($Components | ForEach-Object { "--add $_" }) -join ' '
-            & $winget.Source install --id Microsoft.VisualStudio.2022.BuildTools -e --accept-package-agreements --accept-source-agreements --override "--quiet --wait --norestart --includeRecommended $add"
+            # (an installed Build Tools without these parts: winget says it's already installed, so its installer adds them)
+            & $winget.Source install --id Microsoft.VisualStudio.2022.BuildTools -e --silent --accept-package-agreements --accept-source-agreements --override "--quiet --wait --norestart --includeRecommended $add" | Out-Host
             $vs = & $find
+            $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
+            $buildTools = if (-not $vs -and (Test-Path -LiteralPath $vswhere)) { & $vswhere -products Microsoft.VisualStudio.Product.BuildTools -version '[17.0,18.0)' -property installationPath | Select-Object -First 1 }
+            if ($buildTools -and (Test-Path -LiteralPath $installer)) {
+                Say 'Adding those parts to Visual Studio 2022 Build Tools (Windows asks for admin)...'
+                $p = Start-Process -FilePath $installer -ArgumentList (@('modify', '--installPath', "`"$buildTools`"", '--quiet', '--norestart', '--includeRecommended') + @($Components | ForEach-Object { '--add', $_ })) -Verb RunAs -Wait -PassThru -ErrorAction SilentlyContinue
+                if ($p) { Say "(Visual Studio Installer exit code $($p.ExitCode))" } else { Say '(Visual Studio Installer was not started: was the admin prompt declined?)' }
+                $vs = & $find
+            }
         }
-        if (-not $vs) { Fail "Install $what (Visual Studio Installer > Modify), then run build.cmd again" }
+        if (-not $vs) {
+            $why = if ($env:USB_TOOL_BUILD_NO_INSTALL -eq '1') { ' (USB_TOOL_BUILD_NO_INSTALL=1, so nothing is installed)' } elseif (-not $winget) { '' } else { " (installing it didn't work: was the admin prompt declined?)" }
+            Fail "Install $what (Visual Studio Installer > Modify), then run build.cmd again$why"
+        }
     }
     $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
     if (-not (Test-Path -LiteralPath $vcvars)) { Fail "Visual Studio at $vs has no C++ build tools (vcvarsall.bat)" }
@@ -551,32 +620,313 @@ function Use-NodeVersion([string]$Wanted) {
 }
 
 # ---------------------------------------------------------------------------------------------
-# The result
+# The result: into the app's Installer / Portable / CLI folders (see the top)
 # ---------------------------------------------------------------------------------------------
 
-# copies the build into Built\<arch> (replacing an older build there) with a build.txt saying what it is
-function Publish-Build([string]$From, [string]$Arch = 'x64', [string]$Version, [string[]]$Files, [string]$Note) {
-    if (-not (Test-Path -LiteralPath $From)) { throw "The build didn't make $From" }
-    $target = Join-Path $script:appDir "Built\$Arch"
-    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
-    New-Item -ItemType Directory -Path $target -Force | Out-Null
-    if ((Get-Item -LiteralPath $From).PSIsContainer) {
-        if ($Files) { foreach ($f in $Files) { Copy-Item -Path (Join-Path $From $f) -Destination $target -Recurse -Force } }
-        else { Copy-Item -Path (Join-Path $From '*') -Destination $target -Recurse -Force }
+# the kinds of download this app has: from update.cmd's parts (each -AppDir and the build folders it keeps, its -Into
+# values) and the launchers (the files each one starts, from its folder and application settings)
+function Get-AppKinds {
+    if ($script:kinds) { return $script:kinds }
+    $kinds = [ordered]@{}
+    $add = { param($name) if (-not $kinds.Contains($name)) { $kinds[$name] = [pscustomobject]@{ Name = $name; Intos = @(); Patterns = @(); Launchers = @() } }; $kinds[$name] }
+    $update = Join-Path $script:appDir 'update.cmd'
+    $text = if (Test-Path -LiteralPath $update) { [IO.File]::ReadAllText($update) } else { '' }
+    foreach ($m in [regex]::Matches($text, '(?s)-AppDir\s+"%~dp0(Installer|Portable|CLI)"(.*?)(?=-AppDir\s|\z)')) {
+        $k = & $add $m.Groups[1].Value
+        $k.Intos = @(@($k.Intos) + @([regex]::Matches($m.Groups[2].Value, '-Into(?:86|Arm)?\s+"([^"]+)"') | ForEach-Object { $_.Groups[1].Value }) | Select-Object -Unique)
     }
-    else { Copy-Item -LiteralPath $From -Destination $target -Force }
+    foreach ($launcher in 'run.cmd', 'cli.cmd', 'install.cmd') {
+        $path = Join-Path $script:appDir $launcher
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $l = [IO.File]::ReadAllText($path)
+        $folder = [regex]::Match($l, '(?im)^\s*set\s+"folder=([^"]*)"').Groups[1].Value.Trim()
+        $application = [regex]::Match($l, '(?im)^\s*set\s+"application=([^"]*)"').Groups[1].Value
+        $folder = @('Installer', 'Portable', 'CLI') | Where-Object { $_ -eq $folder } | Select-Object -First 1
+        if (-not $folder -or -not $application.Trim()) { continue }
+        $k = & $add $folder
+        $k.Patterns = @(@($k.Patterns) + @($application -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notlike '*-built-setup.exe' }))
+        $k.Launchers = @(@($k.Launchers) + $launcher)
+    }
+    if (-not $kinds.Count) { [void](& $add 'Portable') }
+    $script:kinds = $kinds
+    return $kinds
+}
+
+# an installer, by its name: an .msi / .msix / .appx (or their bundles), or "setup" / "install(er)" in its name
+function Test-InstallerName([string]$name) {
+    return ($name -match '\.(msi|msix|msixbundle|appx|appxbundle)$' -or $name -match '(?i)setup|(^|[-_. ])install(er)?([-_. ]|$)')
+}
+
+# the build's files (Rel: the path inside the build, as a launcher's application setting names it)
+function Get-BuildFiles([string]$From, [string[]]$paths) {
+    $item = Get-Item -LiteralPath $From
+    $root = if ($item.PSIsContainer) { $item.FullName.TrimEnd('\') + '\' } else { (Split-Path -Parent $item.FullName).TrimEnd('\') + '\' }
+    foreach ($p in $paths) {
+        $top = Get-Item -LiteralPath $p
+        $all = if ($top.PSIsContainer) { @(Get-ChildItem -LiteralPath $top.FullName -Recurse -File -Force) } else { @($top) }
+        foreach ($f in $all) { [pscustomobject]@{ Rel = $f.FullName.Substring($root.Length); Name = $f.Name; Full = $f.FullName } }
+    }
+}
+
+# the build's files a launcher would start: each application name in turn, as it's given (eg. bin\app.exe, app-*.exe)
+# or as a combined build's are named, which the launchers look for too (eg. app64.exe or app_x86.exe for app.exe),
+# those matching it exactly first. -Installers: only installers (see Test-InstallerName), else never one.
+function Find-BuildMatches([object[]]$files, [string[]]$patterns, [switch]$Installers) {
+    $usable = @($files | Where-Object { [bool](Test-InstallerName $_.Name) -eq [bool]$Installers })
+    foreach ($p in $patterns) {
+        $exact = @($usable | Where-Object { $_.Rel -like $p })
+        if ($exact) { return $exact }
+        if ($Installers -or $p -notmatch '^(.+)(\.[^.\\]+)$') { continue }
+        # (as _Run-Template.cmd's :find64 / :find86 / :findArm64 name them; the 64-bit one first, for an installer's
+        # shortcut, as a combined build's installer installs in 64-bit mode)
+        $n = $Matches[1]; $e = $Matches[2]
+        foreach ($suffix in '_x64', '64', '.x64', '_x86', '_x32', '32', '.x86', '_arm64', 'ARM64', '64a', 'A64') {
+            $near = @($usable | Where-Object { $_.Rel -like "$n$suffix$e" })
+            if ($near) { return $near }
+        }
+    }
+    return @()
+}
+
+# the build folder in a Portable / CLI folder for an <arch> build: the one update.cmd keeps it in (its -Into), or in a
+# combined one (eg. x86_x64), its root for x86 and x64 / ARM64 subfolders, as the launchers look for them; none when
+# update.cmd keeps no build for that arch
+function Resolve-BuildTarget([object]$kind, [string]$Arch) {
+    $intos = @($kind.Intos)
+    if (-not $intos -or $intos -contains $Arch) { return $Arch }
+    $combined = @($intos | Where-Object { $_ -match '^x86_x64' })
+    if ($combined.Count -eq 1) {
+        if ($Arch -eq 'x86') { return $combined[0] }
+        if ($Arch -eq 'x64') { return "$($combined[0])\x64" }
+        if ($Arch -eq 'ARM64' -and $combined[0] -eq 'x86_x64_ARM64') { return "$($combined[0])\ARM64" }
+    }
+    return $null
+}
+
+# the build folder in the Installer folder for an <arch> build's installer: its own, or one update.cmd keeps
+# installers that run anywhere in (x86 or Any), or else its first one
+function Resolve-InstallerTarget([object]$kind, [string]$Arch) {
+    $intos = @($kind.Intos)
+    if (-not $intos -or $intos -contains $Arch) { return $Arch }
+    foreach ($anywhere in 'x86', 'Any') { if ($intos -contains $anywhere) { return $anywhere } }
+    return $intos[0]
+}
+
+# puts these files and folders in <kind>\<sub> (eg. Portable\x64), in place of what was there: the first time this
+# run puts something in that build folder, it's emptied (so a second arch's build doesn't remove the first's), and
+# the kind's version file says it was built from source; update-in-progress.txt while it's being done, so a build
+# stopped part-way is downloaded again in full by the next update
+function Copy-BuildInto([string]$kindName, [string]$sub, [string[]]$paths, [string]$Version, [string]$Note) {
+    $kindDir = Join-Path $script:appDir $kindName
+    $target = Join-Path $kindDir $sub
+    $top = Join-Path $kindDir ($sub -split '\\')[0]
+    New-Item -ItemType Directory -Path $kindDir -Force | Out-Null
+    $marker = Join-Path $kindDir $inProgressName
+    [IO.File]::WriteAllText($marker, "Being replaced by a build from source (build.ps1); when this is still here, it was stopped part-way, and the next update downloads it again.`r`n")
+    if (-not $script:cleared[$top]) {
+        if (Test-Path -LiteralPath $top) { Remove-Item -LiteralPath $top -Recurse -Force }
+        $script:cleared[$top] = $true
+    }
+    New-Item -ItemType Directory -Path $target -Force | Out-Null
+    foreach ($p in $paths) { Copy-Item -LiteralPath $p -Destination $target -Recurse -Force }
+    $tag = if ($script:sourceTag) { $script:sourceTag } else { $Version }
     $info = @(
-        "$($script:appName) $Version, built from source on $(Get-Date -Format 'yyyy-MM-dd HH:mm') by $(Split-Path -Leaf $MyInvocation.PSCommandPath) / build.cmd"
+        "$($script:appName) $Version, built from source on $(Get-Date -Format 'yyyy-MM-dd HH:mm') by $(Split-Path -Leaf $script:buildScript)"
         "Computer: $env:COMPUTERNAME ($env:PROCESSOR_ARCHITECTURE)$(if ($script:vsPath) { "; Visual Studio: $($script:vsPath)" })"
+        "The next update downloads the official release in its place."
     )
     if ($Note) { $info += $Note }
     [IO.File]::WriteAllText((Join-Path $target 'build.txt'), (($info -join "`r`n") + "`r`n"))
+    # (no link= line, so the next update downloads the official release; built= is the date, as update.cmd's have)
+    Get-ChildItem -LiteralPath $kindDir -Filter '*.version' -File | Remove-Item -Force
+    $date = Get-Date -Format 'yyyy-MM-dd'
+    $v = ((($Version -replace '^v(?=\d)') -split '\s')[0]) -replace '[\\/:*?"<>|]', '_'
+    $versionName = if ($v) { "v${v}_$date.version" } else { "v$date.version" }
+    [IO.File]::WriteAllText((Join-Path $kindDir $versionName), "from-source=$tag`r`nbuilt=$date")
+    Remove-Item -LiteralPath $marker -Force
+    $script:filledKinds[$kindName] = $kindDir
+    if ($script:published -notcontains $target) { $script:published += @($target) }
     Say "Copied the build to $target"
-    $script:published += @($target)
 }
-$script:published = @()
+
+# Inno Setup's compiler: this PC's, or installed with winget for this user (no admin) when it's missing
+function Use-InnoSetup {
+    if ($script:iscc) { return $script:iscc }
+    $find = {
+        $c = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($c) { return $c.Source }
+        foreach ($dir in "$env:LOCALAPPDATA\Programs\Inno Setup 6", "${env:ProgramFiles(x86)}\Inno Setup 6", "$env:ProgramFiles\Inno Setup 6") {
+            if (Test-Path -LiteralPath (Join-Path $dir 'ISCC.exe')) { return (Join-Path $dir 'ISCC.exe') }
+        }
+    }
+    $iscc = & $find
+    $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if (-not $iscc -and $winget -and $env:USB_TOOL_BUILD_NO_INSTALL -ne '1') {
+        Say 'Installing Inno Setup 6 for this user with winget (it makes the installer; no admin needed)...'
+        & $winget.Source install --id JRSoftware.InnoSetup -e --silent --scope user --accept-package-agreements --accept-source-agreements | Out-Host
+        $iscc = & $find
+    }
+    $script:iscc = $iscc
+    return $iscc
+}
+
+# an installer made with Inno Setup from the portable build (these files and folders): installs it in Program Files
+# (or, when chosen, for this user only), with a Start menu shortcut to its program; $null when it can't be made
+function New-BuiltInstaller([string[]]$paths, [string]$Arch, [string]$Version, [string]$mainRel) {
+    $iscc = Use-InnoSetup
+    if (-not $iscc) {
+        Say "WARNING: no installer was made, as Inno Setup 6 isn't installed$(if ($env:USB_TOOL_BUILD_NO_INSTALL -eq '1') { ' (USB_TOOL_BUILD_NO_INSTALL=1)' } else { " and couldn't be installed" })"
+        return $null
+    }
+    # (Inno Setup reads { as the start of a constant, so a literal one is {{)
+    $esc = { param($s) "$s" -replace '\{', '{{' }
+    $safeName = ($script:appName -replace '[^A-Za-z0-9.+_-]+', '-').Trim('-')
+    $ver = ((($Version -replace '^v(?=\d)') -split '\s')[0]) -replace '[^A-Za-z0-9._+-]', '-'
+    $base = "$safeName-$ver-$Arch-built-setup"
+    $dir = Join-Path $(if ($script:Work) { $script:Work } else { $env:TEMP }) "_installer\$Arch"
+    if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $archLines = switch -Regex ($Arch) {
+        '^x64$' { 'ArchitecturesAllowed=x64compatible', 'ArchitecturesInstallIn64BitMode=x64compatible' }
+        '^ARM64$' { 'ArchitecturesAllowed=arm64', 'ArchitecturesInstallIn64BitMode=arm64' }
+        '^x86_x64' { 'ArchitecturesInstallIn64BitMode=x64compatible arm64' }
+        default { @() }
+    }
+    $lines = @(
+        '[Setup]'
+        "AppId=USB-Tool-Built-$safeName"
+        "AppName=$(& $esc $script:appName)"
+        "AppVersion=$(& $esc $Version)"
+        "AppPublisher=Built from source by the USB tool's build.ps1"
+        "DefaultDirName={autopf}\$(& $esc $script:appName)"
+        'DisableProgramGroupPage=yes'
+        'PrivilegesRequired=admin'
+        'PrivilegesRequiredOverridesAllowed=dialog commandline'
+        "OutputDir=$(& $esc $dir)"
+        "OutputBaseFilename=$base"
+        'Compression=lzma2'
+        'SolidCompression=yes'
+        'WizardStyle=modern'
+    ) + @($archLines)
+    if ($mainRel) { $lines += "UninstallDisplayIcon={app}\$(& $esc $mainRel)" }
+    $lines += '', '[Files]'
+    foreach ($p in $paths) {
+        if (Test-Path -LiteralPath $p -PathType Container) { $lines += "Source: `"$(& $esc $p)\*`"; DestDir: `"{app}\$(& $esc (Split-Path -Leaf $p))`"; Flags: ignoreversion recursesubdirs createallsubdirs" }
+        else { $lines += "Source: `"$(& $esc $p)`"; DestDir: `"{app}`"; Flags: ignoreversion" }
+    }
+    if ($mainRel) {
+        $lines += '', '[Icons]', "Name: `"{autoprograms}\$(& $esc $script:appName)`"; Filename: `"{app}\$(& $esc $mainRel)`""
+        $lines += '', '[Run]', "Filename: `"{app}\$(& $esc $mainRel)`"; Description: `"Start $(& $esc $script:appName)`"; Flags: nowait postinstall skipifsilent"
+    }
+    $iss = Join-Path $dir 'setup.iss'
+    # (Inno Setup reads scripts as UTF-8 with a byte order mark)
+    [IO.File]::WriteAllText($iss, (($lines -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding $true))
+    Say "Making an installer for the $Arch build with Inno Setup..."
+    $exe = Join-Path $dir "$base.exe"
+    # (a failed installer isn't a failed build: the portable build is in place already)
+    & { $ErrorActionPreference = 'Continue'; & $iscc /Q $iss 2>&1 | ForEach-Object { "$_" } | Out-Host }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $exe)) {
+        Say "WARNING: Inno Setup couldn't make the installer (exit code $LASTEXITCODE; its script is $iss)"
+        return $null
+    }
+    return $exe
+}
+
+# puts the build in the app's folders (see the top): -From a folder (only -Files from it, when given) or one file
+# (eg. a portable .exe or an installer), built for -Arch (x64, x86, ARM64, or a combined build folder: x86_x64, Any);
+# -Kind: only into that folder (eg. a separate command-line build into CLI)
+function Publish-Build([string]$From, [string]$Arch = 'x64', [string]$Version, [string[]]$Files, [string]$Note, [string]$Kind) {
+    if (-not (Test-Path -LiteralPath $From)) { throw "The build didn't make $From" }
+    if (-not $script:appDir) { $script:appDir = Split-Path -Parent $MyInvocation.PSCommandPath }
+    $script:buildScript = $MyInvocation.PSCommandPath
+    $item = Get-Item -LiteralPath $From
+    $paths = if (-not $item.PSIsContainer) { @($item.FullName) }
+        elseif ($Files) {
+            @(foreach ($f in $Files) {
+                $found = @(Get-Item -Path (Join-Path $item.FullName $f) -Force -ErrorAction SilentlyContinue)
+                if (-not $found) { throw "The build didn't make $(Join-Path $item.FullName $f)" }
+                $found | ForEach-Object { $_.FullName }
+            })
+        }
+        else { @(Get-ChildItem -LiteralPath $item.FullName -Force | ForEach-Object { $_.FullName }) }
+    $buildFiles = @(Get-BuildFiles $item.FullName $paths)
+    $kinds = Get-AppKinds
+    $placed = @()
+    $mainRel = $null
+    foreach ($k in @($kinds.Values | Where-Object { $_.Name -ne 'Installer' })) {
+        if ($Kind -and $k.Name -ne $Kind) { continue }
+        $hits = if ($k.Patterns) { @(Find-BuildMatches $buildFiles $k.Patterns) } else { @() }
+        if (-not $Kind -and $k.Patterns -and -not $hits) {
+            Say "(this $Arch build has no $($k.Patterns -join ' or '), which $($k.Launchers -join ' / ') starts, so the $($k.Name) folder isn't changed for it)"
+            continue
+        }
+        if (-not $Kind -and -not @($buildFiles | Where-Object { -not (Test-InstallerName $_.Name) })) { continue }
+        $sub = Resolve-BuildTarget $k $Arch
+        if (-not $sub) { Say "(update.cmd keeps no $Arch build in the $($k.Name) folder (only $($k.Intos -join ', ')), so this one isn't put there)"; continue }
+        Copy-BuildInto $k.Name $sub $paths $Version $Note
+        $placed += $k.Name
+        if ($k.Name -eq 'Portable' -and $hits) { $mainRel = $hits[0].Rel }
+    }
+    $ik = if ($kinds.Contains('Installer')) { $kinds['Installer'] }
+    if ($ik -and (-not $Kind -or $Kind -eq 'Installer')) {
+        $setups = @(if ($ik.Patterns) { Find-BuildMatches $buildFiles $ik.Patterns -Installers } elseif ($Kind) { $buildFiles | Where-Object { Test-InstallerName $_.Name } })
+        $setupPaths = @($setups | ForEach-Object { $_.Full })
+        if (-not $setupPaths -and $placed -contains 'Portable') {
+            $made = New-BuiltInstaller $paths $Arch $Version $mainRel
+            if ($made) { $setupPaths = @($made) }
+        }
+        if ($setupPaths) {
+            $sub = Resolve-InstallerTarget $ik $Arch
+            $target = Join-Path (Join-Path $script:appDir 'Installer') $sub
+            # (installers for several archs that share a build folder, eg. x86 when update.cmd keeps just one installer
+            # there: the one that installs on the most PCs is kept, x86 before x64 before ARM64)
+            $rank = switch -Regex ($Arch) { '^ARM64$' { 2 } '^x64$' { 1 } default { 0 } }
+            if ($sub -ne $Arch -and $script:installerRank.ContainsKey($target) -and $script:installerRank[$target] -le $rank) {
+                Say "(the $sub installer folder already has this build's installer for PCs that this $Arch one can't install on, so it's kept)"
+            }
+            else {
+                if ($sub -ne $Arch -and $script:installerRank.ContainsKey($target)) { $script:cleared[(Join-Path (Join-Path $script:appDir 'Installer') ($sub -split '\\')[0])] = $false }
+                Copy-BuildInto 'Installer' $sub $setupPaths $Version $Note
+                $script:installerRank[$target] = $rank
+                $placed += 'Installer'
+            }
+        }
+        elseif (-not $Kind -or $Kind -eq 'Installer') {
+            Say "(this $Arch build has no installer that install.cmd starts ($($ik.Patterns -join ' or '))$(if ($placed -notcontains 'Portable') { ' and no portable build to make one from' }), so the Installer folder isn't changed for it)"
+        }
+    }
+    if (-not $placed) { Say "WARNING: nothing from this $Arch build was put in $($script:appName)'s folders" }
+}
+
+# writes checksums.sfv and the parity data of each folder the build was put in (as an update does), with
+# _Update-App.ps1 -Rechecksum; not one a build was stopped part-way into (the next update downloads that again)
+function Write-BuildChecksums {
+    foreach ($kindName in @($script:filledKinds.Keys)) {
+        $dir = $script:filledKinds[$kindName]
+        if (Test-Path -LiteralPath (Join-Path $dir $inProgressName)) { continue }
+        Say "Writing the $kindName folder's checksums and parity data..."
+        $out = & {
+            $ErrorActionPreference = 'Continue'
+            & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:helpersDir '_Update-App.ps1') -Rechecksum -AppDir $dir -Name "$($script:appName) ($kindName)" 2>&1 | ForEach-Object { "$_" }
+        }
+        if ($LASTEXITCODE -ne 0) { Say "WARNING: couldn't write the $kindName folder's checksums: $(@($out | Where-Object { $_.Trim() }) | Select-Object -Last 1)" }
+    }
+    $script:filledKinds = [ordered]@{}
+}
+
+# where a release that was built but made nothing the launchers start is noted, so Update-Tool doesn't build it again
+function Get-NothingNote([string]$name) { Join-Path $script:buildRoot "_results\$($name -replace '[\\/:*?"<>|]', '_').txt" }
 
 function Complete-Build {
+    if (-not $script:published) {
+        if ($script:sourceTag) {
+            $note = Get-NothingNote $script:appName
+            New-Item -ItemType Directory -Path (Split-Path -Parent $note) -Force | Out-Null
+            [IO.File]::WriteAllText($note, "nothing=$($script:sourceTag)`r`n")
+        }
+        Fail "Nothing this build made is what $($script:appName)'s run.cmd / cli.cmd / install.cmd start, so it wasn't put in its folders$(if ($script:Work) { " (the source and build files are in $($script:Work))" })"
+    }
+    Write-BuildChecksums
     if ($script:Work -and -not $KeepWork -and (Test-Path -LiteralPath $script:Work)) {
         # (out of it first, so it isn't the current folder; $script:Work is a full path, the folder Start-Build made)
         Set-Location -LiteralPath $env:TEMP
@@ -587,4 +937,5 @@ function Complete-Build {
     $took = if ($script:buildStarted) { [int]((Get-Date) - $script:buildStarted).TotalMinutes } else { 0 }
     Say "Done in $took minute$(if ($took -ne 1) { 's' }): $($script:appName) is in $($script:published -join ', ')"
     if ($KeepWork) { Say "(the source and build files are kept in $($script:Work))" }
+    if (Test-Path -LiteralPath (Join-Path $script:appDir 'Built')) { Say "(builds go in the Installer / Portable / CLI folders now, so the Built folder from earlier builds isn't used any more, and can be deleted)" }
 }

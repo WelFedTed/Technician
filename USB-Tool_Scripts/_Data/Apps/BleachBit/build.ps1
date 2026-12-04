@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds BleachBit from source (github.com/bleachbit/bleachbit) into Built\x86, the way its Windows CI job makes the
+# Builds BleachBit from source (github.com/bleachbit/bleachbit) into Portable\x86, the way its Windows CI job makes the
 # release's portable zip: windows\python-gtk3-install.ps1 (the project's 32-bit Python 3.12 + GTK 3 bundle and
 # PyGObject wheel, checked against their SHA-256, plus the pip requirements; psutil is compiled with Visual C++),
 # "make -C po local" (translations, with MSYS2's make and gettext), then "python -m windows.setup" (py2exe):

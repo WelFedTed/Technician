@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Windhawk's own programs from source (github.com/ramensoftware/windhawk, src\windhawk) into Built\x86, the
+# Builds Windhawk's own programs from source (github.com/ramensoftware/windhawk, src\windhawk) into Installer\x86, the
 # way its src\windhawk\build.bat does (MSBuild windhawk.sln, Release: the app for the platform build.bat names (Win32 up to 1.7.x), the engine for Win32, x64
 # and ARM64): windhawk.exe and Engine\32, Engine\64 and Engine\arm64\windhawk.dll, laid out like an installed
 # Windhawk. The rest of what windhawk_setup.exe installs isn't in this source: the UI (VSCodium with the Windhawk

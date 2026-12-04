@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install MKVToolNix
 
-set "application=mkvtoolnix-*-setup.exe"
+set "application=*-built-setup.exe;mkvtoolnix-*-setup.exe"
 set "arguments="
 set "folder=Installer"
 

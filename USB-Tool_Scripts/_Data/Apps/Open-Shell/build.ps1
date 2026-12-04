@@ -2,10 +2,10 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Open-Shell from source (github.com/Open-Shell/Open-Shell-Menu) into Built\x86, the way its release build
+# Builds Open-Shell from source (github.com/Open-Shell/Open-Shell-Menu) into Installer\x86, the way its release build
 # (Src\Setup\__MakeFinal.bat > BuildBinaries.bat) compiles it: msbuild Src\OpenShell.sln, configuration "Setup",
 # for x64, ARM64 and Win32, with the version from the release tag (CS_VERSION)
-# Built\x86 has the files the installer is made from (BuildBinaries.bat's Output folder): the 32-bit programs and
+# Installer\x86 has the files the installer is made from (BuildBinaries.bat's Output folder): the 32-bit programs and
 # skins, with the 64-bit ones in x64\ and ARM64\
 # Not built: the installer itself (OpenShellSetup_*.exe, which needs WiX 3 and HTML Help Workshop), the help file,
 # the ADMX policy files and the debug symbols. Open-Shell is a shell extension, so these files are for developers /

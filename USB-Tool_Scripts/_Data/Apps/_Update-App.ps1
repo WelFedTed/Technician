@@ -65,10 +65,10 @@
 #                                     build.cmd), offered in Update-Tool's report
 #       [-GitHub <owner/repo>]        counts as up to date when the USB already has the latest release's version
 #         [-BuildScript <script>]     ... and when a newer release is out, runs this PowerShell script in the app's
-#                                     folder (eg. Aseprite's build.ps1) with -Unattended to build it: exit code 0 =
-#                                     built (updated), 3 = this PC can't build it (eg. no Visual Studio C++ tools:
-#                                     nothing is installed for it), so it's left to be updated by hand, else failed
-#                                     (the copy on the USB is kept)
+#                                     folder (eg. Aseprite's build.ps1) with -Unattended to build it, installing any
+#                                     build tools it needs (see Invoke-AppBuild): exit code 0 = built (updated), 3 =
+#                                     this PC can't build it (eg. too little free space), so it's left to be updated
+#                                     by hand, else failed (the copy on the USB is kept)
 #       [-NoUpdates]                  the app isn't updated any more (eg. CodeTwo's QR tool, last released in
 #                                     2019): counts as up to date once it's been saved on the USB
 #         [-Hash "<sha256>,..."]      ... and a disc image or large installer saved by hand must have one of
@@ -164,6 +164,14 @@
 #
 # Or, after another script has changed the app's files (eg. SDIO's update-drivers.ps1, which updates its driverpacks):
 #   -Rechecksum                       only write checksums.sfv and the parity data again for -AppDir (with -Name)
+#
+# Building from source when a download fails: an app with a build.ps1 in its folder (see _Data\Apps\_Build-App.ps1)
+# that can't be downloaded (every source failed, eg. a release without the file, or a site that's down) is built from
+# source into its folders instead, any build tools it needs installed first (Visual Studio Build Tools, which Windows
+# asks for admin for, and Inno Setup); one build at a time, with its whole output in a log of its own. It makes each
+# kind it can (portable, command-line, installer), so the app's other parts find it already built. It's reported as
+# updated, "built from source", and the next update downloads the official release in its place. Not for -Manual
+# apps (see -BuildScript), nor with USB_TOOL_NO_BUILD=1 (see Invoke-BuildFallback).
 #
 # Damaged files: about every 30 days (23 to 37, by app; every run with USB_TOOL_VERIFY=1, eg. Update-Tool.cmd /verify), an app's files are
 # checked against its checksums.sfv before anything else (see Test-AppIntegrity). A damaged one is repaired from the
@@ -2037,6 +2045,89 @@ function Write-Report([string]$status, [hashtable]$more = @{}) {
     catch { Say "WARNING: couldn't add this app to the update report: $($_.Exception.Message)" }
 }
 
+# runs an app's build script (see -BuildScript, and the build fallback below) and returns its exit code. Update-Tool
+# updates several apps at once, but builds run one at a time (they share the build tools, and each uses every core):
+# the others wait for it. The build's whole output goes to a log of its own (beside the update report, or in
+# %TEMP%); this log gets its main lines (what it's doing, warnings, where it put the build), and when it fails, the
+# last lines before that too. USB_TOOL_BUILD_FOR tells it which folder is being updated (see _Build-App.ps1).
+function Invoke-AppBuild([string]$builder, [string[]]$arguments, [string]$kind) {
+    $mutex = New-Object Threading.Mutex($false, 'Local\USB-Tool-Build')
+    $owned = $false
+    try {
+        try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
+        if (-not $owned) {
+            Say "Waiting for another app's build to finish first..."
+            try { $owned = $mutex.WaitOne() } catch [Threading.AbandonedMutexException] { $owned = $true }
+        }
+        $logDir = if ($env:USB_TOOL_REPORT) { Split-Path -Parent $env:USB_TOOL_REPORT } else { $env:TEMP }
+        $log = Join-Path $logDir ('Build {0}.log' -f ($Name -replace '[\\/:*?"<>|]', '_'))
+        Say "(its whole output is in $log)"
+        $important = '^(FAILED|WARNING|CAN.T BUILD|Building |Already built|Using |Getting |Installing |Adding |This build needs|Making an installer|Copied |Writing the |Done in|Note:|\((this|update\.cmd|the |Visual Studio|builds go))'
+        $tail = New-Object Collections.Generic.Queue[string]
+        $writer = New-Object IO.StreamWriter($log, $true, (New-Object Text.UTF8Encoding $false))
+        $writer.AutoFlush = $true
+        $env:USB_TOOL_BUILD_FOR = $kind
+        # (with 'Continue': with 'Stop', Windows PowerShell treats anything the build writes to stderr, eg. a compiler
+        # warning, as a failure)
+        $wasPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $writer.WriteLine("$builder $($arguments -join ' '), for the $kind folder, started $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))")
+            & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $builder @arguments 2>&1 | ForEach-Object { "$_" } | ForEach-Object {
+                $writer.WriteLine($_)
+                if ($_ -match $important) { Say "  $_" }
+                elseif ($_.Trim()) { $tail.Enqueue($_); if ($tail.Count -gt 15) { [void]$tail.Dequeue() } }
+            }
+            $code = $LASTEXITCODE
+            $writer.WriteLine("exit code $code, $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))")
+        }
+        finally {
+            $ErrorActionPreference = $wasPreference
+            Remove-Item -LiteralPath Env:USB_TOOL_BUILD_FOR -ErrorAction SilentlyContinue
+            $writer.Dispose()
+        }
+        if ($code -ne 0 -and $code -ne 3 -and $tail.Count) {
+            Say '  (its last lines before that:)'
+            foreach ($line in $tail) { Say "    $line" }
+        }
+        return $code
+    }
+    finally {
+        if ($owned) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
+}
+
+# the build fallback: when downloading an update failed (from every source), an app with a build.ps1 (see
+# _Build-App.ps1) is built from source into its folders instead, any build tools it needs installed first. Done
+# when it put a build in this part's folder (its version file then has from-source=), reported as updated (or as
+# current when an earlier part of this run already built it); $false otherwise. Not with USB_TOOL_NO_BUILD=1.
+function Invoke-BuildFallback([string]$why) {
+    if ($env:USB_TOOL_NO_BUILD -eq '1' -or $Manual) { return $false }
+    $kind = Split-Path -Leaf $AppDir
+    if ($typeFolders -notcontains $kind) { return $false }
+    $appHome = [IO.Path]::GetFullPath($AppDir).TrimEnd('\')
+    while ($appHome -and -not (Test-Path -LiteralPath (Join-Path $appHome 'update.cmd'))) { $appHome = Split-Path -Parent $appHome }
+    $builder = if ($appHome) { Join-Path $appHome 'build.ps1' } else { '' }
+    if (-not $builder -or -not (Test-Path -LiteralPath $builder)) { return $false }
+    Say ''
+    Say "Building it from source with build.ps1 instead (this can take an hour; any build tools it needs are installed first)..."
+    $code = Invoke-AppBuild $builder @('-Yes') $kind
+    Dbg "build.ps1 (the download failed): exit code $code"
+    $versionFile = Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File -ErrorAction SilentlyContinue |
+        Where-Object { Select-String -LiteralPath $_.FullName -Pattern '^from-source=' -Quiet } | Select-Object -First 1
+    if ($code -eq 0 -and $versionFile) {
+        $script:applying = $false
+        $built = "The download failed ($why), so it was built from source with build.ps1 instead; the next update downloads the official release in its place"
+        Say 'Done (built from source)'
+        Write-Report $(if ($versionFile.Name -eq $script:oldVersionName) { 'current' } else { 'updated' }) @{ fromSource = $built }
+        return $true
+    }
+    $script:buildNote = if ($code -eq 0) { "build.ps1 makes nothing for its $kind folder" } else { "building it from source with build.ps1 failed too (exit code $code; the build's log has why)" }
+    Say "FAILED: $($script:buildNote)"
+    return $false
+}
+
 # ---------------------------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------------------------
@@ -2925,18 +3016,8 @@ if ($Manual) {
             if (-not $builder -or -not (Test-Path -LiteralPath $builder)) { Say "WARNING: there's no $BuildScript to build it with" }
             elseif ($CheckOnly) { Say "CHECK: it would be built with $BuildScript, if this PC has what that needs" }
             else {
-                Say "Building $latest with $BuildScript (if this PC can: this takes 10-40 minutes)..."
-                # (its own output in this log, without the build's thousands of progress lines, eg. "[12/2000] Building CXX ...")
-                # (with 'Continue': with 'Stop', Windows PowerShell treats anything the build writes to stderr, eg. a
-                # compiler warning, as a failure)
-                $wasPreference = $ErrorActionPreference
-                $ErrorActionPreference = 'Continue'
-                try {
-                    & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $builder -Unattended 2>&1 |
-                        ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^\[\d+/\d+\] ' -and $_.Trim() } | ForEach-Object { Say "  $_" }
-                    $buildCode = $LASTEXITCODE
-                }
-                finally { $ErrorActionPreference = $wasPreference }
+                Say "Building $latest with $BuildScript (this takes 10-40 minutes; any build tools it needs are installed first)..."
+                $buildCode = Invoke-AppBuild $builder @('-Unattended') (Split-Path -Leaf $AppDir)
                 Dbg "$BuildScript -Unattended: exit code $buildCode"
                 if ($buildCode -eq 0) {
                     # (its version file and files are new: the checksums and parity data written again)
@@ -3414,7 +3495,8 @@ catch {
     Dbg "error: [$($_.Exception.GetType().FullName)] $message"
     Dbg "error at: $(($_.InvocationInfo.PositionMessage -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' / ')"
     Dbg "error call stack: $(($_.ScriptStackTrace -split "`r?`n") -join ' <- ')"
-    if (Test-DefenderBlock $_) {
+    $defenderBlocked = Test-DefenderBlock $_
+    if ($defenderBlocked) {
         $message = 'Windows Defender blocked a file in this app as unwanted software (common for password-recovery and repair tools). ' +
             "Add a Defender exclusion for this app folder and $(Get-StagingFolder), or update it by hand."
     }
@@ -3432,6 +3514,9 @@ catch {
     }
     elseif ($script:movedNote) { Say "Nothing was downloaded, but $($script:movedNote), so the next update downloads it again in full." }
     else { Say 'Nothing was changed; the old version (if there was one) is still in place.' }
+    # (built from source instead, when the app has a build.ps1; not when Defender blocked it, as it would the build)
+    if (-not $defenderBlocked -and -not $CheckOnly -and (Invoke-BuildFallback $message)) { exit 0 }
+    if ($script:buildNote) { $message += "; $($script:buildNote)" }
     Write-Report 'failed' @{ message = $message; partWay = [bool]$script:applying }
     exit 1
 }

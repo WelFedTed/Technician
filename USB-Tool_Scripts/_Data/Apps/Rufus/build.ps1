@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Rufus from source (github.com/pbatard/rufus) into Built\x64, Built\x86 and Built\ARM64, the way its Visual
+# Builds Rufus from source (github.com/pbatard/rufus) into Portable\x64, Portable\x86 and Portable\ARM64, the way its Visual
 # Studio workflow (.github\workflows\vs2026.yml) builds the releases: msbuild rufus.sln, Release, for each platform
 # Named like the official downloads: rufus-<version>p.exe (x64, the portable one: it keeps its settings in rufus.ini
 # next to it), rufus-<version>_x86.exe and rufus-<version>_arm64.exe

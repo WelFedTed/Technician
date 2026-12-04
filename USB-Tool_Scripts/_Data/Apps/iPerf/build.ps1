@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds iperf3 from source (ESnet's release archive from downloads.es.net, github.com/esnet/iperf) into Built\x64,
+# Builds iperf3 from source (ESnet's release archive from downloads.es.net, github.com/esnet/iperf) into CLI\x64,
 # like the Windows builds update.cmd downloads (github.com/ar51an/iperf3-win-builds: the unmodified source built
 # with a POSIX layer for Windows, statically linked, without OpenSSL): iperf3.exe and the runtime DLL beside it.
 # Those builds use Cygwin (cygwin1.dll); this one uses MSYS2's msys environment, a fork of Cygwin, so the DLL beside

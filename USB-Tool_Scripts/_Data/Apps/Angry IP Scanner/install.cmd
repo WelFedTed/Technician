@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install Angry IP Scanner
 
-set "application=ipscan-*-setup.exe"
+set "application=*-built-setup.exe;ipscan-*-setup.exe"
 set "arguments="
 set "folder=Installer"
 

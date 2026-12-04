@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds RawTherapee from source (github.com/RawTherapee/RawTherapee) into Built\x64, the way its Windows CI
+# Builds RawTherapee from source (github.com/RawTherapee/RawTherapee) into Portable\x64, the way its Windows CI
 # (.github/workflows/windows.yml) does: MSYS2's UCRT64 environment (GCC, GTKmm 3, lcms2, FFTW, Lensfun, libjxl,
 # exiv2, ...), CMake + Ninja (release, PROC_TARGET_NUMBER=1 for any x64 CPU), "cmake --build build --target install",
 # then the same bundling: the DLLs rawtherapee.exe needs, gdbus / gspawn helpers, the Adwaita icons, gdk-pixbuf

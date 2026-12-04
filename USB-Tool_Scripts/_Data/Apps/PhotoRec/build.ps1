@@ -2,9 +2,9 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds PhotoRec (and QPhotoRec, with TestDisk) from source into Built\x64: PhotoRec comes in the same source and
-# the same official zip as TestDisk, so this runs TestDisk's build.ps1 (_Data\Apps\TestDisk), with this app's Built
-# folder as where the build goes. See that script for what it builds, how, and what it needs.
+# Builds PhotoRec (and QPhotoRec, with TestDisk) from source into Portable\x64: PhotoRec comes in the same source and
+# the same official zip as TestDisk, so this runs TestDisk's build.ps1 (_Data\Apps\TestDisk), with this app's
+# folders as where the build goes. See that script for what it builds, how, and what it needs.
 # Needs: the TestDisk app folder beside this one; a portable MSYS2 (downloaded into the tools folder when missing)
 # Usage: build.cmd [-Version <x.y>] [-KeepWork] [-WorkDir <folder>]
 

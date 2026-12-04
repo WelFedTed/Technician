@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install DevToys
 
-set "application=devtoys_win_*.exe"
+set "application=*-built-setup.exe;devtoys_win_*.exe"
 set "arguments="
 set "folder=Installer"
 

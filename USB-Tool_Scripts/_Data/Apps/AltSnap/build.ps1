@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds AltSnap from source (github.com/RamonUnch/AltSnap) into Built\x86, Built\x64 and Built\ARM64, the way its
+# Builds AltSnap from source (github.com/RamonUnch/AltSnap) into Portable\x86, Portable\x64 and Portable\ARM64, the way its
 # releases are built (makerelease.bat): MinGW gcc with its Makefile (x86) and MakefileX64 (x64), and for ARM64 its
 # MakefileARM64Docker without Docker, with llvm-mingw's clang. Each folder has the portable zip's files (AltSnap.exe,
 # hooks.dll, AltSnap.ini, AltSnap.txt, AltSnap.xml, License.txt, sch_On/Off.bat, Lang, Themes)

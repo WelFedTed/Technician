@@ -3,7 +3,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 trap { Stop-Build $_ }
 
 # Builds ODIN (Open Disk Imager in a Nutshell) from source (ODIN-<version>-src.zip from sourceforge.net/projects/odin-win)
-# into Built\x64 and Built\x86, like the ODIN-<version>-64Bit / -32Bit zips update.cmd downloads: ODIN.exe (the GUI,
+# into Portable\x64 and Portable\x86, like the ODIN-<version>-64Bit / -32Bit zips update.cmd downloads: ODIN.exe (the GUI,
 # which asks for admin) and ODINC.exe (the command line version).
 # The source's own build (doc\HowToBuild.txt) is Visual C++ 2008 with ODIN.sln's .vcproj projects, ATL 3.0 and WTL 8.0;
 # today's Visual Studio can't open .vcproj files any more, so this makes a CMake project with the same sources,

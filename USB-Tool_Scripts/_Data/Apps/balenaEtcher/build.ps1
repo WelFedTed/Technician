@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds balenaEtcher from source (github.com/balena-io/etcher) into Built\x64, the way its release workflow
+# Builds balenaEtcher from source (github.com/balena-io/etcher) into Portable\x64, the way its release workflow
 # (.github/actions/test and publish) builds it on Windows: npm ci (install scripts one at a time), plus
 # winusb-driver-generator, then electron-forge, which also builds the etcher-util helper with pkg. The portable
 # zip is electron-forge's packaged app folder, which is what's built here (npm run package, not the installer).

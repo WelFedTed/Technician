@@ -3,7 +3,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 trap { Stop-Build $_ }
 
 # Builds Win32 Disk Imager from source (its git repository on SourceForge, sourceforge.net/p/win32diskimager/code)
-# into Built\x86, the way the project builds it (compile.bat, DEVEL.txt: qmake and mingw32-make with Qt 5 and its
+# into Portable\x86, the way the project builds it (compile.bat, DEVEL.txt: qmake and mingw32-make with Qt 5 and its
 # 32-bit MinGW), laid out like the official binary zip / setup.iss: Win32DiskImager.exe, the Qt and MinGW DLLs,
 # platforms\, translations\ and the text files.
 # Differences: Qt 5.15.2 (MinGW 8.1) instead of the Qt 5.7 / MinGW 5.3 the 1.0.0 release was built with.

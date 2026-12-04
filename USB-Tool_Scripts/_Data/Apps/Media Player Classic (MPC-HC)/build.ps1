@@ -2,8 +2,8 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds MPC-HC from source (github.com/clsid2/mpc-hc, with its LAV Filters / ffmpeg submodules) into Built\x64 and
-# Built\x86, the way docs\Compilation.md says: Visual Studio (C++ with ATL and MFC), NASM, Python for the
+# Builds MPC-HC from source (github.com/clsid2/mpc-hc, with its LAV Filters / ffmpeg submodules) into Portable\x64 and
+# Portable\x86, the way docs\Compilation.md says: Visual Studio (C++ with ATL and MFC), NASM, Python for the
 # translations, then "build.bat Build Both MPCHC Release 7z", whose package step lays out the same folder as the
 # official zip (mpc-hc64.exe / mpc-hc.exe, mpciconlib.dll, Lang\, LAVFilters64 / LAVFilters, Shaders, the DirectX
 # DLLs, CrashReporter\, COPYING.txt).

@@ -3,7 +3,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 trap { Stop-Build $_ }
 
 # Builds FFmpeg from source (the release tag from github.com/FFmpeg/FFmpeg, the mirror of git.ffmpeg.org) into
-# Built\x64, like the gyan.dev "release essentials" build update.cmd downloads: bin\ffmpeg.exe, ffprobe.exe and
+# CLI\x64, like the gyan.dev "release essentials" build update.cmd downloads: bin\ffmpeg.exe, ffprobe.exe and
 # ffplay.exe (GPLv3), with that build's list of libraries (x264, x265, libvpx, libaom, libwebp, libass, freetype,
 # harfbuzz, fribidi, fontconfig, opus, vorbis, lame, theora, speex, gsm, opencore-amr, vo-amrwbenc, openjpeg,
 # openmpt, gme, rubberband, vidstab, vmaf, xvid, zimg, zmq, srt, libssh, libcurl, cairo, openal, SDL2, AviSynth+,

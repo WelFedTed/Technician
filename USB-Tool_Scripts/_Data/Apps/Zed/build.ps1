@@ -2,7 +2,7 @@ param([string]$Version, [string]$WorkDir, [switch]$KeepWork, [switch]$Yes)
 . "$PSScriptRoot\..\_Build-App.ps1"
 trap { Stop-Build $_ }
 
-# Builds Zed from source (github.com/zed-industries/zed) into Built\x64 (and Built\ARM64), the way its
+# Builds Zed from source (github.com/zed-industries/zed) into Installer\x64 (and Installer\ARM64), the way its
 # script\bundle-windows.ps1 builds a release (cargo --config .cargo/bundle-config.toml build --release of zed, cli,
 # auto_update_helper and explorer_command_injector, plus the AMD AGS DLL and the ConPTY files it downloads, and the
 # explorer integration's appx made with makeappx), laid out like the installed app: Zed.exe, bin\zed.exe, tools\,

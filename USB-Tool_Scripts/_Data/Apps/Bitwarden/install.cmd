@@ -3,7 +3,7 @@ setlocal enableextensions disabledelayedexpansion
 
 title Install Bitwarden
 
-set "application=oss-Bitwarden-Installer-*.exe;Bitwarden-Installer-*.exe"
+set "application=*-built-setup.exe;oss-Bitwarden-Installer-*.exe;Bitwarden-Installer-*.exe"
 set "arguments="
 set "folder=Installer"
 
