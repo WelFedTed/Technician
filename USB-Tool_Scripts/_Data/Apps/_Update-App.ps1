@@ -160,7 +160,7 @@
 # Or, after another script has changed the app's files (eg. SDIO's update-drivers.ps1, which updates its driverpacks):
 #   -Rechecksum                       only write checksums.sfv and the parity data again for -AppDir (with -Name)
 #
-# Damaged files: every 30 days (every run with USB_TOOL_VERIFY=1, eg. Update-Tool.cmd /verify), an app's files are
+# Damaged files: about every 30 days (23 to 37, by app; every run with USB_TOOL_VERIFY=1, eg. Update-Tool.cmd /verify), an app's files are
 # checked against its checksums.sfv before anything else (see Test-AppIntegrity). A damaged one is repaired from the
 # parity data; when that can't be done, the app is downloaded again, or one saved by hand is reported as failed.
 # When its checksums.sfv or parity data is missing, its files are first checked against the other (missing files
@@ -360,8 +360,9 @@ function Get-GitHubRelease([string]$repo) {
     catch {
         Say "GitHub's API didn't answer ($($_.Exception.Message)), so reading the release page instead..."
         # /releases/latest redirects to /releases/tag/<tag>
-        $final = & $curl -g -sSIL --fail --retry 2 --connect-timeout 20 -A $userAgent -o NUL -w '%{url_effective}' "https://github.com/$repo/releases/latest"
-        if ($LASTEXITCODE -ne 0 -or "$final" -notmatch '/releases/tag/(.+)$') { throw "Couldn't find the latest release of $repo" }
+        # (not $final: that's the -Final switch, which only holds $true or $false)
+        $landedAt = & $curl -g -sSIL --fail --retry 2 --connect-timeout 20 -A $userAgent -o NUL -w '%{url_effective}' "https://github.com/$repo/releases/latest"
+        if ($LASTEXITCODE -ne 0 -or "$landedAt" -notmatch '/releases/tag/(.+)$') { throw "Couldn't find the latest release of $repo" }
         return Get-GitHubReleaseFromPage $repo $Matches[1]
     }
 }
@@ -1591,7 +1592,7 @@ function Write-Checksums {
 function Repair-Checksums {
     $missing = @()
     if (-not (Test-Path -LiteralPath (Join-Path $AppDir 'checksums.sfv'))) { $missing += 'checksums' }
-    if (-not (Test-Path -LiteralPath (Join-Path $AppDir 'parity.par2'))) { $missing += 'parity data' }
+    if (-not (Test-Path -LiteralPath (Join-Path $AppDir 'parity.par2')) -and -not (Test-TooManyForParity)) { $missing += 'parity data' }
     if ($missing.Count -eq 0) { return }
     Say "The $($missing -join ' and ') $(if ($missing.Count -gt 1 -or $missing -contains 'checksums') { 'are' } else { 'is' }) missing, so writing $(if ($missing.Count -gt 1 -or $missing -contains 'checksums') { 'them' } else { 'it' }) again..."
     if ($missing -contains 'checksums') { Write-Checksums }
@@ -1601,8 +1602,26 @@ function Repair-Checksums {
 # par2cmdline-turbo, for making the parity data (Write-Parity) and repairing files from it (Test-AppIntegrity)
 function Get-Par2 { Get-Tool 'par2-turbo.exe' 'https://github.com/animetosho/par2cmdline-turbo/releases/download/v1.5.0/par2cmdline-turbo-1.5.0-win-x64.zip' -Zipped -InZip 'par2.exe' }
 
+# PAR2 allows at most 32768 files in its parity data (each needs a block of its own), so an app with more (eg.
+# Cinebench, Go) has just its checksums.sfv: that still finds a damaged file, and the app is downloaded again, but
+# can't repair it. Rather than trying (and failing) every run, its parity data isn't missing (see Repair-Checksums)
+$script:par2MaxFiles = 32768
+# whether the files in checksums.sfv, with it, are too many for parity data
+function Test-TooManyForParity {
+    $sfv = Join-Path $AppDir 'checksums.sfv'
+    if (-not (Test-Path -LiteralPath $sfv)) { return $false }
+    $count = 1
+    foreach ($line in [IO.File]::ReadLines($sfv)) { if ($line.Trim()) { $count++ } }
+    return $count -gt $script:par2MaxFiles
+}
+
 function Write-Parity {
     Get-ChildItem -LiteralPath $AppDir -Filter '*.par2' -File | Remove-Item -Force
+    $fileCount = @(Get-ChildItem -LiteralPath $AppDir -Recurse -File -Force).Count
+    if ($fileCount -gt $script:par2MaxFiles) {
+        Say "It has too many files ($fileCount) for parity data (PAR2 allows $($script:par2MaxFiles)), so checksums.sfv alone guards them: a damaged file is found, and the app downloaded again"
+        return
+    }
     # par2cmdline-turbo: par2cmdline with much faster maths (about 11x here), making the same parity data
     # (only the packet naming the program that made it differs), which any PAR2 tool can verify and repair with
     # (cached as par2-turbo.exe, so PCs that cached the original par2cmdline's par2.exe get this one)
@@ -1612,8 +1631,7 @@ function Write-Parity {
     catch { Say "WARNING: couldn't get par2, so there's no parity data this time: $($_.Exception.Message)"; return }
     # (5000 blocks, or 4 per file for a download with more than 1250 files: PAR2 needs at least one block per file,
     # and with few spare blocks they get so big that the parity data outgrows the app; it allows up to 32768)
-    $fileCount = @(Get-ChildItem -LiteralPath $AppDir -Recurse -File -Force).Count
-    $blocks = [Math]::Min(32768, [Math]::Max(5000, $fileCount * 4))
+    $blocks = [Math]::Min($script:par2MaxFiles, [Math]::Max(5000, $fileCount * 4))
     Push-Location -LiteralPath $AppDir
     try {
         # (made as parity-new*.par2 and renamed when complete, so an update stopped part-way leaves no parity.par2
@@ -1655,7 +1673,7 @@ function Find-DamagedFiles([string[]]$only, [switch]$Changed, [switch]$Missing) 
         if ($got -ne $crc) { $path }
     }
 }
-# every 30 days (or with USB_TOOL_VERIFY=1, every run), checks the app's files against its checksums.sfv; a damaged
+# about every 30 days (or with USB_TOOL_VERIFY=1, every run), checks the app's files against its checksums.sfv; a damaged
 # one is repaired from the parity data when it can be. Otherwise $script:damaged lists the files still damaged (and the
 # caller downloads the app again, or reports it). A repair is noted for Update-Tool's report ($script:repairedNote)
 function Test-AppIntegrity {
@@ -1663,8 +1681,13 @@ function Test-AppIntegrity {
     if (-not (Test-Path -LiteralPath $sfv)) { return }
     $last = "$(Get-Verified)"
     $lastDate = [datetime]::MinValue
-    $due = $env:USB_TOOL_VERIFY -eq '1' -or -not [datetime]::TryParseExact($last, 'yyyy-MM-dd', $null, 'None', [ref]$lastDate) -or $lastDate -lt (Get-Date).Date.AddDays(-30)
-    Dbg "damaged-file check: last verified '$last', due: $due"
+    # (each app every 23 to 37 days, by its name, not every 30: apps checked on the same day, eg. all of them the first
+    # time, are then checked on different days, rather than every app again in one long run)
+    $spread = 0
+    foreach ($ch in "$Name".ToLowerInvariant().ToCharArray()) { $spread = ($spread * 31 + [int]$ch) % 1000003 }
+    $every = 23 + $spread % 15
+    $due = $env:USB_TOOL_VERIFY -eq '1' -or -not [datetime]::TryParseExact($last, 'yyyy-MM-dd', $null, 'None', [ref]$lastDate) -or $lastDate -le (Get-Date).Date.AddDays(-$every)
+    Dbg "damaged-file check: last verified '$last', every $every days, due: $due"
     if (-not $due) { return }
     $script:integrityChecked = $true
     Say "Checking its files against checksums.sfv$(if ($last) { " (last checked $last)" })..."
@@ -1714,7 +1737,7 @@ function Test-AppIntegrity {
         $bad = $left
     }
     $script:damaged = $bad
-    # (so every run checks them again until they're fixed: without this, the next run within 30 days wouldn't look, and
+    # (so every run checks them again until they're fixed: without this, the runs until it's due again wouldn't look, and
     # a copy saved by hand, unchanged in size and date, would pass as good)
     Set-Verified ''
 }
@@ -1723,7 +1746,7 @@ function Test-AppIntegrity {
 # first the files are checked against what's left of them: a file that's gone missing or been damaged since would
 # otherwise be written into the new ones, and could never be repaired or found again. With checksums.sfv but no parity
 # data, against checksums.sfv; with parity data but no checksums.sfv, against the parity data (a file dated after it
-# was changed on purpose, eg. an app's settings). A file missing counts here, unlike Test-AppIntegrity's every-30-days
+# was changed on purpose, eg. an app's settings). A file missing counts here, unlike Test-AppIntegrity's monthly
 # check, except for apps whose own files are saved by hand or kept as ISOs, where deleting one gets it again. What's
 # found goes in $script:damaged, so the caller downloads the app again (or reports it)
 function Test-BeforeChecksums {
@@ -1732,6 +1755,7 @@ function Test-BeforeChecksums {
     $hasSfv = Test-Path -LiteralPath $sfv
     $hasParity = Test-Path -LiteralPath $parity
     if ($hasSfv -and $hasParity) { return }
+    if ($hasSfv -and (Test-TooManyForParity)) { Dbg 'too many files for parity data, so none is expected: nothing to check before writing it'; return }
     $countMissing = -not ($Manual -or $Fido -or $RgAdguardNewest)
     $damaged = @(); $missing = @()
     if ($hasSfv) {
@@ -1951,6 +1975,10 @@ $script:tryAgain = $false
 # (a stop with an error nothing else catches: the app's report line, once Write-Report's there to write it)
 trap {
     if (-not $script:reported) {
+        # (where it happened, for the Debug Log, as the main catch below gives it)
+        Dbg "error: [$($_.Exception.GetType().FullName)] $($_.Exception.Message)"
+        Dbg "error at: $(($_.InvocationInfo.PositionMessage -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' / ')"
+        Dbg "error call stack: $(($_.ScriptStackTrace -split "`r?`n") -join ' <- ')"
         Write-Host "FAILED: $($_.Exception.Message)"
         try { Write-Report 'failed' @{ message = $_.Exception.Message } } catch { }
     }
@@ -2022,7 +2050,8 @@ if ($Rechecksum) {
         Write-Checksums
         Say 'Writing parity data...'
         Write-Parity
-        Say 'Checksums and parity data written'
+        # (no parity data when there are too many files for it, or par2 couldn't make it: Write-Parity says which)
+        Say $(if (Test-Path -LiteralPath (Join-Path $AppDir 'parity.par2')) { 'Checksums and parity data written' } else { 'Checksums written' })
         exit 0
     }
     catch { Say "FAILED: couldn't write the checksums and parity data: $($_.Exception.Message)"; exit 1 }
@@ -2601,7 +2630,7 @@ function Save-IsoVersion([string]$build, [string]$note, [string]$named, [string]
     [IO.File]::WriteAllText((Join-Path $AppDir $name), ($lines -join "`r`n"))
 }
 
-# Damaged files (see the usage at the top): checked every 30 days, before anything else; a file the parity data can't
+# Damaged files (see the usage at the top): checked about every 30 days, before anything else; a file the parity data can't
 # repair means downloading the app again, or, for one saved by hand (or an ISO, which is kept rather than downloaded
 # again when there's a copy here), a failure to report, so it's replaced
 $script:repairedNote = ''
@@ -2870,8 +2899,9 @@ if ($Manual) {
     if ($GitHub) {
         # (no -S: with 'Stop', Windows PowerShell treats curl's error message as a failure even when it's sent to $null;
         # offline, or GitHub refusing, just leaves $latest empty)
-        $final = & $curl -g -sIL --fail --retry 2 --connect-timeout 20 -A $userAgent -o NUL -w '%{url_effective}' "https://github.com/$GitHub/releases/latest" 2>$null
-        if ($LASTEXITCODE -eq 0 -and "$final" -match '/releases/tag/(.+)$') { $latest = [regex]::Match([Uri]::UnescapeDataString($Matches[1]), '\d+(\.\d+)+').Value }
+        # (not $final: that's the -Final switch, which only holds $true or $false)
+        $landedAt = & $curl -g -sIL --fail --retry 2 --connect-timeout 20 -A $userAgent -o NUL -w '%{url_effective}' "https://github.com/$GitHub/releases/latest" 2>$null
+        if ($LASTEXITCODE -eq 0 -and "$landedAt" -match '/releases/tag/(.+)$') { $latest = [regex]::Match([Uri]::UnescapeDataString($Matches[1]), '\d+(\.\d+)+').Value }
         $have = (Get-VersionFromName $script:oldVersionName).Version
         if ($latest -and $have -eq $latest) {
             Say "Already up to date ($have is the latest release)"

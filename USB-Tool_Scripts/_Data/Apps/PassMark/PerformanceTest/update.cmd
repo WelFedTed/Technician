@@ -15,7 +15,7 @@ rem Installer
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "PassMark PerformanceTest (installer)" ^
     -Url "https://www.passmark.com/downloads/PerformanceTest_Windows_x86-64.exe" -Into "x64" ^
-    -UrlArm "https://www.passmark.com/downloads/PerformanceTest_Windows_ARM.exe" -IntoArm "ARM64" ^
+    -UrlArm "https://www.passmark.com/downloads/PerformanceTest_Windows_ARM64.exe" -IntoArm "ARM64" ^
     -Clean
 call :result
 

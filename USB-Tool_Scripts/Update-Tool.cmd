@@ -48,7 +48,7 @@ rem ----------------------------------------------------------------------------
 	rem   /force (or -force): every app is checked again, even if it was already checked today (normally a second run
 	rem   the same day counts each app as it was then, without asking any website, so it's quick)
 	rem   /verify (or -verify): every app's files are checked against its checksums.sfv now (normally each app's are
-	rem   checked every 30 days; a damaged file is repaired from the parity data, or else the app is downloaded again)
+	rem   checked about every 30 days; a damaged file is repaired from the parity data, or else the app is downloaded again)
 	rem Files on the drive that aren't in the repo (eg. the apps themselves) are never deleted
 	rem Scripts on the drive are overwritten with the repo version, so make local changes in the repo
 	rem .gitkeep files (which only make git keep otherwise-empty folders) are not copied to the drive
@@ -116,7 +116,7 @@ rem ----------------------------------------------------------------------------
 	rem (each app's update.cmd, and so _Update-App.ps1, gets it from here: 1 = ignore "already checked today")
 	set "USB_TOOL_FORCE=%force%"
 	if "%force%" == "1" echo /force: apps already checked today are checked again
-	rem (and 1 = check every app's files against its checksums.sfv now, not just every 30 days)
+	rem (and 1 = check every app's files against its checksums.sfv now, not just about every 30 days)
 	set "USB_TOOL_VERIFY=%verify%"
 	if "%verify%" == "1" echo /verify: every app's files are checked against its checksums.sfv
 
