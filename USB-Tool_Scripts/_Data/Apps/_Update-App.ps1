@@ -2905,6 +2905,9 @@ if ($Manual) {
         $have = (Get-VersionFromName $script:oldVersionName).Version
         if ($latest -and $have -eq $latest) {
             Say "Already up to date ($have is the latest release)"
+            # (its checksums and parity data, as for any app: written when missing, or when its files no longer match
+            # checksums.sfv's list, eg. after a new build)
+            Save-ManualChecksums $false
             Write-Report 'current' @{ latest = $latest }
             exit 0
         }
