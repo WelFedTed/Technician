@@ -162,7 +162,10 @@
 #
 # Damaged files: every 30 days (every run with USB_TOOL_VERIFY=1, eg. Update-Tool.cmd /verify), an app's files are
 # checked against its checksums.sfv before anything else (see Test-AppIntegrity). A damaged one is repaired from the
-# parity data; when that can't be done, the app is downloaded again, or one saved by hand is reported as failed
+# parity data; when that can't be done, the app is downloaded again, or one saved by hand is reported as failed.
+# When its checksums.sfv or parity data is missing, its files are first checked against the other (missing files
+# included), and the app is downloaded again if any have gone or been damaged, rather than writing them over that loss
+# (see Test-BeforeChecksums)
 #
 # Exit codes: 0 = updated or already up to date, 1 = failed, 2 = needs a manual update,
 #             3 = updated, but Windows Defender blocked some files
@@ -1590,7 +1593,7 @@ function Repair-Checksums {
     if (-not (Test-Path -LiteralPath (Join-Path $AppDir 'checksums.sfv'))) { $missing += 'checksums' }
     if (-not (Test-Path -LiteralPath (Join-Path $AppDir 'parity.par2'))) { $missing += 'parity data' }
     if ($missing.Count -eq 0) { return }
-    Say "The $($missing -join ' and ') $(if ($missing.Count -gt 1) { 'are' } else { 'is' }) missing, so writing $(if ($missing.Count -gt 1) { 'them' } else { 'it' }) again..."
+    Say "The $($missing -join ' and ') $(if ($missing.Count -gt 1 -or $missing -contains 'checksums') { 'are' } else { 'is' }) missing, so writing $(if ($missing.Count -gt 1 -or $missing -contains 'checksums') { 'them' } else { 'it' }) again..."
     if ($missing -contains 'checksums') { Write-Checksums }
     Write-Parity
 }
@@ -1663,6 +1666,7 @@ function Test-AppIntegrity {
     $due = $env:USB_TOOL_VERIFY -eq '1' -or -not [datetime]::TryParseExact($last, 'yyyy-MM-dd', $null, 'None', [ref]$lastDate) -or $lastDate -lt (Get-Date).Date.AddDays(-30)
     Dbg "damaged-file check: last verified '$last', due: $due"
     if (-not $due) { return }
+    $script:integrityChecked = $true
     Say "Checking its files against checksums.sfv$(if ($last) { " (last checked $last)" })..."
     $bad = @(Find-DamagedFiles)
     if (-not $bad) { Dbg 'damaged-file check: every file matches checksums.sfv (or was changed on purpose since)'; Set-Verified; return }
@@ -1713,6 +1717,53 @@ function Test-AppIntegrity {
     # (so every run checks them again until they're fixed: without this, the next run within 30 days wouldn't look, and
     # a copy saved by hand, unchanged in size and date, would pass as good)
     Set-Verified ''
+}
+
+# Checksums or parity data that are missing are written again over the files as they are now (see Repair-Checksums), so
+# first the files are checked against what's left of them: a file that's gone missing or been damaged since would
+# otherwise be written into the new ones, and could never be repaired or found again. With checksums.sfv but no parity
+# data, against checksums.sfv; with parity data but no checksums.sfv, against the parity data (a file dated after it
+# was changed on purpose, eg. an app's settings). A file missing counts here, unlike Test-AppIntegrity's every-30-days
+# check, except for apps whose own files are saved by hand or kept as ISOs, where deleting one gets it again. What's
+# found goes in $script:damaged, so the caller downloads the app again (or reports it)
+function Test-BeforeChecksums {
+    $sfv = Join-Path $AppDir 'checksums.sfv'
+    $parity = Join-Path $AppDir 'parity.par2'
+    $hasSfv = Test-Path -LiteralPath $sfv
+    $hasParity = Test-Path -LiteralPath $parity
+    if ($hasSfv -and $hasParity) { return }
+    $countMissing = -not ($Manual -or $Fido -or $RgAdguardNewest)
+    $damaged = @(); $missing = @()
+    if ($hasSfv) {
+        Say 'The parity data is missing, so checking its files against checksums.sfv before writing it again...'
+        # (not read twice: Test-AppIntegrity has just checked them, if it was due)
+        if (-not $script:integrityChecked) { $damaged = @(Find-DamagedFiles) }
+        if ($countMissing) { $missing = @(Find-DamagedFiles -Missing) }
+        $script:damagedWhy = "the parity data to repair them from is missing"
+    }
+    elseif ($hasParity) {
+        Say 'checksums.sfv is missing, so checking its files against the parity data before writing it again...'
+        $par2 = Get-Par2
+        $written = (Get-Item -LiteralPath $parity -Force).LastWriteTimeUtc.AddSeconds(2)
+        Push-Location -LiteralPath $AppDir
+        try { $out = @(& $par2 v -q parity.par2 2>&1 | ForEach-Object { "$_" }) } finally { Pop-Location }
+        Dbg "par2 verify: exit code $LASTEXITCODE; $(($out | Where-Object { $_ -notmatch ' - found\.$' -and $_ -notlike 'Loading *' -and $_.Trim() }) -join ' | ')"
+        foreach ($line in $out) {
+            # (the parity data covers the checksums too, which are known to be missing)
+            if ($line -match '^(?:Target|File): "checksums\.sfv"') { continue }
+            if ($line -match '^Target: "(.+)" - missing\.') { if ($countMissing) { $missing += $Matches[1] } }
+            elseif ($line -match '^(?:Target|File): "(.+)" - (?:damaged|no data found)') {
+                $file = Get-Item -LiteralPath (Join-Path $AppDir $Matches[1]) -Force -ErrorAction SilentlyContinue
+                if ($file -and $file.LastWriteTimeUtc -le $written -and $damaged -notcontains $Matches[1]) { $damaged += $Matches[1] }
+            }
+        }
+        $script:damagedWhy = "checksums.sfv, needed to repair them from the parity data, is missing"
+    }
+    else { Dbg 'checksums and parity data both missing: nothing to check its files against before writing them'; return }
+    if (-not ($damaged.Count + $missing.Count)) { Dbg 'checked before writing the checksums or parity data again: every file is there and as it was'; return }
+    if ($missing.Count) { Say "These files are missing: $($missing -join ', ')" }
+    if ($damaged.Count) { Say "These files are damaged: $($damaged -join ', ')" }
+    $script:damaged = @($missing + $damaged)
 }
 
 # build folder names; an app uses one or more of these
@@ -2555,14 +2606,20 @@ function Save-IsoVersion([string]$build, [string]$note, [string]$named, [string]
 # again when there's a copy here), a failure to report, so it's replaced
 $script:repairedNote = ''
 $script:damaged = @()
+$script:integrityChecked = $false
 $script:redownload = $false
 if (-not $CheckOnly) {
     try { Test-AppIntegrity }
     catch { Say "WARNING: couldn't check its files against checksums.sfv: $($_.Exception.Message)" }
+    # (and when its checksums or parity data are missing, before they're written again)
+    if (-not $script:damaged) {
+        try { Test-BeforeChecksums }
+        catch { Say "WARNING: couldn't check its files before writing its checksums and parity data again: $($_.Exception.Message)" }
+    }
     if ($script:damaged) {
         if ($Manual -or $Fido -or $RgAdguardNewest) {
             $canGet = $RgAdguard -or $ArchiveOrg -or $Fido -or $RgAdguardNewest
-            $message = "These files are damaged (they don't match checksums.sfv) and $($script:damagedWhy): $($script:damaged -join ', '). $(if ($canGet) { 'Delete them, then update this app again to download a good copy.' } else { 'Replace them with a good copy.' })"
+            $message = "These files are damaged (they don't match $(if (Test-Path -LiteralPath (Join-Path $AppDir 'checksums.sfv')) { 'checksums.sfv' } else { 'the parity data' })) and $($script:damagedWhy): $($script:damaged -join ', '). $(if ($canGet) { 'Delete them, then update this app again to download a good copy.' } else { 'Replace them with a good copy.' })"
             Say "FAILED: $message"
             Write-Report 'failed' @{ message = $message }
             exit 1
