@@ -1842,6 +1842,9 @@ function Test-AppFiles([object[]]$jobs, [switch]$Quiet) {
 
 # Checked today (see "Checked today" below): Get-Checked, Set-Checked and Clear-Checked, kept in _Checked-List.ps1
 . (Join-Path $PSScriptRoot '_Checked-List.ps1')
+# the app folder's files when the update starts, and what changed by the end, for the Debug Log (see Write-Report)
+. (Join-Path $PSScriptRoot '_Folder-Listing.ps1')
+$script:folderBefore = $null
 
 # older versions of this script named undated-version files vunknown_<date>.version;
 # rename them to v<date>.version and refresh the checksums that list the file name
@@ -1906,6 +1909,8 @@ function Write-Report([string]$status, [hashtable]$more = @{}) {
     # (noted even when there's no report to write: it's how the finally block knows the update wasn't stopped)
     $script:reported = $true
     Dbg "result: $status$(if ($more.message) { " ($($more.message))" }) after $([Math]::Round(((Get-Date) - $script:startTime).TotalSeconds, 1)) s, $($script:downloadedBytes) bytes downloaded$(if ($script:repairedNote) { "; $($script:repairedNote)" })"
+    # (the app folder as the update leaves it: each result is written once, as the last thing before it exits)
+    Write-FolderChanges $AppDir $script:folderBefore
     # (and this app's check, for "checked today": a failure, or Defender blocking files, is tried again next time)
     # (not when a download it tried failed, eg. rg-adguard's: that's tried again on the next run)
     if (-not $CheckOnly) { if ($status -in @('current', 'updated', 'manual', 'final') -and -not $script:tryAgain) { Set-Checked $status } else { Clear-Checked } }
@@ -1971,6 +1976,8 @@ if ($Rechecksum) {
     }
     catch { Say "FAILED: couldn't write the checksums and parity data: $($_.Exception.Message)"; exit 1 }
 }
+$script:folderBefore = Get-FolderSnapshot $AppDir
+Dbg "app folder at the start: $($script:folderBefore.Count) files in it and its folders"
 
 # (-CheckOnly changes nothing)
 if ($MoveFrom -and -not $CheckOnly) {

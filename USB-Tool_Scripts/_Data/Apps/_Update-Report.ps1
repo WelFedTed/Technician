@@ -491,7 +491,8 @@ $allHtml = if ($allRows.Length) {
 # The Debug Log, at the end of the report (folded away): everything about the run, so a copy of the report is all
 # that's needed to work out a problem: the run, the scripts that ran (git's id for each file, so its commit can be
 # found with git log --all --find-object=<id>), the PC and the drive, every problem in the apps' logs, the run's own
-# files, each app part's result and each app's whole log (with its DEBUG: lines, from _Update-App.ps1). Paths in the
+# files, each app part's result, each app's whole log (with its DEBUG: lines, from _Update-App.ps1: what its folder
+# held at the end, and what was added, removed or changed) and every file on the drive at the end. Paths in the
 # user's own folder are shown as %USERPROFILE%
 # ---------------------------------------------------------------------------------------------
 $debug = New-Object Text.StringBuilder
@@ -527,7 +528,7 @@ Add-Debug "Scripts step: $Scripts; Update-Tool updated itself: $SelfUpdate; driv
 Add-Debug "Apps: $($apps.Count) in the report, $($plan.Count) planned, $($parts.Count) part results"
 Add-Debug ("Counts: " + (($counts.Keys | Sort-Object | ForEach-Object { "$_ $($counts[$_])" }) -join ', '))
 Add-DebugHeading 'Scripts that ran (git blob ids)'
-foreach ($script in @('Update-Tool.cmd', '_Data\Apps\_Update-App.ps1', '_Data\Apps\_Update-Apps.ps1', '_Data\Apps\_Update-Report.ps1', '_Data\Apps\_Checked-List.ps1', '_Data\Apps\_Run-Template.cmd', '_Data\Apps\_Run-Web.ps1', '_Data\Apps\_Build-App.ps1')) {
+foreach ($script in @('Update-Tool.cmd', '_Data\Apps\_Update-App.ps1', '_Data\Apps\_Update-Apps.ps1', '_Data\Apps\_Update-Report.ps1', '_Data\Apps\_Checked-List.ps1', '_Data\Apps\_Folder-Listing.ps1', '_Data\Apps\_Run-Template.cmd', '_Data\Apps\_Run-Web.ps1', '_Data\Apps\_Build-App.ps1')) {
     $path = Join-Path $Root $script
     Add-Debug ("{0,-32} {1}{2}" -f $script, (Try-Debug { Get-BlobId $path }), $(if (Test-Path -LiteralPath $path) { "  ($((Get-Item -LiteralPath $path).LastWriteTime.ToString('yyyy-MM-dd HH:mm')))" }))
 }
@@ -553,7 +554,8 @@ $logDir = Join-Path $DataDir 'logs'
 $logFiles = @(Get-ChildItem -LiteralPath $logDir -Filter '*.log' -File -ErrorAction SilentlyContinue | Sort-Object Name)
 $problems = foreach ($log in $logFiles) {
     foreach ($line in (Try-Debug { Get-LogLines $log.FullName })) {
-        if ($line -match '(?i)FAILED|WARNING|curl: \(\d+\)|DEBUG: error|Exception') { "$($log.BaseName): $($line.Trim())" }
+        # (not the folder listings' lines, from _Folder-Listing.ps1: they're file names, eg. WarningDialog.dll)
+        if ($line -match '(?i)FAILED|WARNING|curl: \(\d+\)|DEBUG: error|Exception' -and $line -notmatch '^DEBUG: (files \w+ since the start|folder at the end|version, checksum and parity files)') { "$($log.BaseName): $($line.Trim())" }
     }
 }
 Add-DebugHeading "Problems in the apps' logs ($(@($problems).Count))"
@@ -572,6 +574,54 @@ foreach ($log in $logFiles) {
     Add-Debug "--- $($log.Name) ($($log.Length) bytes, last written $($log.LastWriteTime.ToString('HH:mm:ss')))"
     foreach ($line in (Try-Debug { Get-LogLines $log.FullName })) { Add-Debug $line }
 }
+# every file on the drive (or in the folder Update-Tool ran from) as the run left it, so any file can be asked about:
+# each folder (from the drive's root) with how many files it has and their size, then each file with its size in bytes
+# and when it was last written. A DataTransfer backup kept on the drive (a folder with its _rclone.log, or with its own
+# copy of DataTransfer_Backup.cmd) is only named: its files are a customer's. Windows' own folders on a drive's root
+# (System Volume Information, $RECYCLE.BIN) and links to other folders aren't looked in
+$tree = New-Object Text.StringBuilder
+$treeFiles = 0; $treeFolders = 0; $treeBytes = [long]0
+function Add-Tree([string]$dir, [string]$relative) {
+    $items = try { @(([IO.DirectoryInfo]$dir).GetFileSystemInfos()) }
+        catch { [void]$tree.AppendLine("$relative  (couldn't be read: $($_.Exception.Message))"); return }
+    # (sorted by name, without a pipeline: there can be ten thousand folders)
+    $fileList = New-Object Collections.Generic.List[object]; $fileNames = New-Object Collections.Generic.List[string]
+    $folderList = New-Object Collections.Generic.List[object]; $folderNames = New-Object Collections.Generic.List[string]
+    $bytes = [long]0
+    foreach ($item in $items) {
+        if ($item -is [IO.DirectoryInfo]) { $folderList.Add($item); $folderNames.Add($item.Name) }
+        else { $fileList.Add($item); $fileNames.Add($item.Name); $bytes += $item.Length }
+    }
+    $files = $fileList.ToArray(); [Array]::Sort($fileNames.ToArray(), $files, [StringComparer]::OrdinalIgnoreCase)
+    $folders = $folderList.ToArray(); [Array]::Sort($folderNames.ToArray(), $folders, [StringComparer]::OrdinalIgnoreCase)
+    $script:treeFiles += $files.Count; $script:treeFolders++; $script:treeBytes += $bytes
+    [void]$tree.AppendLine("$relative  ($($files.Count) file$(if ($files.Count -ne 1) { 's' }), $(Size $bytes)$(if ($folders.Count) { ", $($folders.Count) folder$(if ($folders.Count -ne 1) { 's' })" }))")
+    foreach ($file in $files) {
+        # (hidden, system and read-only files marked; no pipeline here: a drive can have a hundred thousand files)
+        $line = "    $($file.Name)  $($file.Length)  $($file.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))"
+        $attributes = $file.Attributes
+        if ($attributes -band ([IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System -bor [IO.FileAttributes]::ReadOnly)) {
+            $flags = @()
+            if ($attributes -band [IO.FileAttributes]::Hidden) { $flags += 'hidden' }
+            if ($attributes -band [IO.FileAttributes]::System) { $flags += 'system' }
+            if ($attributes -band [IO.FileAttributes]::ReadOnly) { $flags += 'read-only' }
+            $line += "  [$($flags -join ', ')]"
+        }
+        [void]$tree.AppendLine($line)
+    }
+    foreach ($folder in $folders) {
+        $path = "$relative$($folder.Name)\"
+        if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { [void]$tree.AppendLine("$path  (a link to another folder: not looked in)") }
+        elseif (-not $relative.Trim('\') -and $folder.Name -in @('System Volume Information', '$RECYCLE.BIN')) { [void]$tree.AppendLine("$path  (Windows' own folder: not looked in)") }
+        elseif ((Test-Path -LiteralPath (Join-Path $folder.FullName '_rclone.log')) -or (Test-Path -LiteralPath (Join-Path $folder.FullName 'DataTransfer_Backup.cmd'))) {
+            [void]$tree.AppendLine("$path  (a DataTransfer backup: its files aren't listed)")
+        }
+        else { Add-Tree $folder.FullName $path }
+    }
+}
+Try-Debug { Add-Tree $Root '\' } | ForEach-Object { [void]$tree.AppendLine($_) }
+Add-DebugHeading "Files in $Root at the end ($treeFiles files, $(Size $treeBytes), in $treeFolders folders)"
+Add-Debug $tree.ToString().TrimEnd()
 $debugText = $debug.ToString()
 # (the user's own folder, eg. C:\Users\<name>, as %USERPROFILE%, so the log can be passed on)
 # (also as JSON writes it, with each \ doubled, eg. in the results)
@@ -582,7 +632,7 @@ if ($env:USERPROFILE) {
 if ($env:USERNAME) { $debugText = [regex]::Replace($debugText, '(?i)(\\\\?)Users(\\\\?)' + [regex]::Escape($env:USERNAME) + '(?=\\|\b)', '$1Users$2%USERNAME%') }
 $debugHtml = @"
 <details class="debug"><summary>Debug Log</summary>
-<p class="dim small">Everything about this run, for working out a problem with it: send this whole report file (or copy the log below). Paths in your user folder are shown as %USERPROFILE%.</p>
+<p class="dim small">Everything about this run, for working out a problem with it: send this whole report file (or copy the log below). It ends with every file on the drive (a DataTransfer backup on it only by its folder's name). Paths in your user folder are shown as %USERPROFILE%.</p>
 <p><button type="button" class="copy" data-copy-from="debug-text">Copy debug log</button> <span class="dim small">$(Size ([Text.Encoding]::UTF8.GetByteCount($debugText)))</span></p>
 <pre id="debug-text">$(Enc $debugText)</pre>
 </details>

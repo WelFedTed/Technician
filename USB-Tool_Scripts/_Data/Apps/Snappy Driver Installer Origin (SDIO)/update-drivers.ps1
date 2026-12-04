@@ -31,12 +31,18 @@ $torrentUrl = 'https://www.glenn.delahoy.com/downloads/sdio/SDIO_Update.torrent'
 $Name = 'SDIO driverpacks'
 $AppDir = $drivers
 . (Join-Path $app '..\_Checked-List.ps1')
+# Portable's files when this starts, and what changed by the end, for the Debug Log (see Write-Report)
+. (Join-Path $app '..\_Folder-Listing.ps1')
+$folderBefore = $null
 
 function Say([string]$text) { Write-Host $text }
 $startTime = Get-Date
 
 # a line for Update-Tool's report (see _Update-App.ps1's Write-Report), and this part's "checked today"
 function Write-Report([string]$status, [string]$message = '', [long]$downloaded = 0) {
+    # (Portable as this leaves it: each result is written once, as the last thing before it exits)
+    Write-Host "DEBUG: result: $status$(if ($message) { " ($message)" }) after $([Math]::Round(((Get-Date) - $startTime).TotalSeconds, 1)) s"
+    Write-FolderChanges $portable $folderBefore
     if ($status -in @('current', 'updated')) { Set-Checked $status } else { Clear-Checked }
     if (-not $env:USB_TOOL_REPORT) { return }
     try {
@@ -60,6 +66,8 @@ function Stop-Update([string]$message) { Say "FAILED: $message"; Write-Report 'f
 
 Say $Name
 Say ('-' * 100)
+$folderBefore = Get-FolderSnapshot $portable
+Write-Host "DEBUG: Portable at the start: $($folderBefore.Count) files in it and its folders"
 
 $packs = { @(Get-ChildItem -LiteralPath $drivers -Filter '*.7z' -File -ErrorAction SilentlyContinue) }
 if ($env:USB_TOOL_FORCE -ne '1') {
