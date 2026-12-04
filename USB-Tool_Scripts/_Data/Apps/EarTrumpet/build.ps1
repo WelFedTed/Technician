@@ -19,7 +19,7 @@ if (-not $Version) {
     if (-not $m.Success) { throw "Couldn't find the current version on install.eartrumpet.app" }
     $Version = $m.Groups[1].Value
 }
-$work = Start-Build -Name 'EarTrumpet' -NeedGB 1
+$work = Start-Build -Name 'EarTrumpet' -NeedGB 1 -Tag $Version
 $src = Join-Path $work 'src'
 # (the master branch with its history and tags)
 $git = Get-Git

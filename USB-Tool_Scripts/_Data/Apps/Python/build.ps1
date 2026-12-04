@@ -21,7 +21,7 @@ else {
     $ver = $m.Groups[1].Value
 }
 $tag = "v$ver"
-$work = Start-Build -Name 'Python' -NeedGB 8
+$work = Start-Build -Name 'Python' -NeedGB 8 -Tag $tag
 $src = Join-Path $work 'src'
 Get-GitSource 'https://github.com/python/cpython.git' $tag $src
 

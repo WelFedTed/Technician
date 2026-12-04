@@ -23,7 +23,7 @@ if (-not $Version) {
         Sort-Object { [version]($_ + $(if ($_ -notmatch '\.') { '.0' })) } | Select-Object -Last 1
     if (-not $Version) { throw "Couldn't find the latest version on cgsecurity.org" }
 }
-$work = Start-Build -Name $appTitle -NeedGB 3
+$work = Start-Build -Name $appTitle -NeedGB 3 -Tag $Version
 if ($env:TESTDISK_BUILT_DIR) { $script:appDir = $env:TESTDISK_BUILT_DIR }
 
 $pkgs = 'gcc', 'pkgconf', 'qt5-base', 'qt6-tools', 'ncurses', 'libjpeg-turbo', 'zlib', 'libiconv', 'gettext-runtime'

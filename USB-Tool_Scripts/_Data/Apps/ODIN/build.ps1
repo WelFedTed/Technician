@@ -23,7 +23,7 @@ if (-not $Version) {
         Sort-Object { [version]$_ } | Select-Object -Last 1
     if (-not $Version) { throw "Couldn't find the latest version on $files" }
 }
-$work = Start-Build -Name 'ODIN' -NeedGB 1
+$work = Start-Build -Name 'ODIN' -NeedGB 1 -Tag $Version
 $src = Join-Path $work 'src'
 $zip = Join-Path $work "ODIN-$Version-src.zip"
 Get-File "$files$Version/ODIN-$Version-src.zip/download" $zip

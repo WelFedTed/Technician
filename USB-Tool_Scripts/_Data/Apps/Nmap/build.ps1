@@ -23,7 +23,7 @@ if (-not $Version) {
     $Version = [regex]::Matches($page, 'nmap-(\d+\.\d+)-setup\.exe') | ForEach-Object { $_.Groups[1].Value } | Sort-Object { [version]$_ } | Select-Object -Last 1
     if (-not $Version) { throw "Couldn't find the latest version on https://nmap.org/download.html" }
 }
-$work = Start-Build -Name 'Nmap' -NeedGB 4
+$work = Start-Build -Name 'Nmap' -NeedGB 4 -Tag $Version
 $tarball = Join-Path $work "nmap-$Version.tar.bz2"
 Get-File "https://nmap.org/dist/nmap-$Version.tar.bz2" $tarball
 Say 'Unpacking the source...'

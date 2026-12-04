@@ -2111,19 +2111,41 @@ function Invoke-BuildFallback([string]$why) {
     $builder = if ($appHome) { Join-Path $appHome 'build.ps1' } else { '' }
     if (-not $builder -or -not (Test-Path -LiteralPath $builder)) { return $false }
     Say ''
-    Say "Building it from source with build.ps1 instead (this can take an hour; any build tools it needs are installed first)..."
-    $code = Invoke-AppBuild $builder @('-Yes') $kind
+    # (built once per Update-Tool run: another part of this app whose download failed too, eg. its installer after its
+    # portable one, gets what that build made for it, or its failure, instead of building it all again)
+    $runList = if ($env:USB_TOOL_REPORT) { Join-Path (Split-Path -Parent $env:USB_TOOL_REPORT) 'built-from-source.txt' }
+    $earlier = if ($runList -and (Test-Path -LiteralPath $runList)) {
+        @(Get-Content -LiteralPath $runList -ErrorAction SilentlyContinue) | Where-Object { ($_ -split '\|', 2)[1] -eq $appHome } | Select-Object -Last 1
+    }
+    if ($earlier) {
+        $code = [int](($earlier -split '\|')[0])
+        Say "It was built from source earlier in this update, for another of its parts (exit code $code), so it isn't built again"
+    }
+    else {
+        Say "Building it from source with build.ps1 instead (this can take an hour; any build tools it needs are installed first)..."
+        $code = Invoke-AppBuild $builder @('-Yes') $kind
+        # (other apps' updates may be writing to it at the same moment: tried a few times)
+        if ($runList) {
+            foreach ($try in 1..5) {
+                try { [IO.File]::AppendAllText($runList, "$code|$appHome`r`n"); break }
+                catch { if ($try -eq 5) { Dbg "couldn't note the build in $($runList): $($_.Exception.Message)" } else { Start-Sleep -Milliseconds 200 } }
+            }
+        }
+    }
     Dbg "build.ps1 (the download failed): exit code $code"
     $versionFile = Get-ChildItem -LiteralPath $AppDir -Filter '*.version' -File -ErrorAction SilentlyContinue |
         Where-Object { Select-String -LiteralPath $_.FullName -Pattern '^from-source=' -Quiet } | Select-Object -First 1
     if ($code -eq 0 -and $versionFile) {
         $script:applying = $false
         $built = "The download failed ($why), so it was built from source with build.ps1 instead; the next update downloads the official release in its place"
+        # (build folders the build wasn't for, eg. x86 when it was built for x64 only: see Write-BuildChecksums in _Build-App.ps1)
+        $older = (@(Get-Content -LiteralPath $versionFile.FullName) | Where-Object { $_ -like 'older=*' } | Select-Object -First 1) -replace '^older='
+        if ($older) { $built += "; its $older build folder$(if ($older -match ',') { 's' }) still $(if ($older -match ',') { 'have' } else { 'has' }) the earlier official release" }
         Say 'Done (built from source)'
         Write-Report $(if ($versionFile.Name -eq $script:oldVersionName) { 'current' } else { 'updated' }) @{ fromSource = $built }
         return $true
     }
-    $script:buildNote = if ($code -eq 0) { "build.ps1 makes nothing for its $kind folder" } else { "building it from source with build.ps1 failed too (exit code $code; the build's log has why)" }
+    $script:buildNote = if ($code -eq 0) { "build.ps1 makes nothing for its $kind folder" } elseif ($earlier) { "building it from source with build.ps1 failed too, earlier in this update (exit code $code; the build's log has why)" } else { "building it from source with build.ps1 failed too (exit code $code; the build's log has why)" }
     Say "FAILED: $($script:buildNote)"
     return $false
 }
@@ -3515,7 +3537,11 @@ catch {
     elseif ($script:movedNote) { Say "Nothing was downloaded, but $($script:movedNote), so the next update downloads it again in full." }
     else { Say 'Nothing was changed; the old version (if there was one) is still in place.' }
     # (built from source instead, when the app has a build.ps1; not when Defender blocked it, as it would the build)
-    if (-not $defenderBlocked -and -not $CheckOnly -and (Invoke-BuildFallback $message)) { exit 0 }
+    # (and when the fallback itself goes wrong, eg. its log can't be made, the app is still reported, as failed)
+    if (-not $defenderBlocked -and -not $CheckOnly) {
+        try { if (Invoke-BuildFallback $message) { exit 0 } }
+        catch { $script:buildNote = "building it from source didn't work either ($($_.Exception.Message))"; Say "FAILED: $($script:buildNote)" }
+    }
     if ($script:buildNote) { $message += "; $($script:buildNote)" }
     Write-Report 'failed' @{ message = $message; partWay = [bool]$script:applying }
     exit 1

@@ -24,13 +24,15 @@
 #   -KeepWork          keep the work folder afterwards (eg. to look at the build files; the next build starts afresh)
 #   -Yes               (kept for older scripts: missing build tools are always installed now, see below)
 # Environment variables:
-#   USB_TOOL_BUILD_FOR=<Installer|Portable|CLI>   set by _Update-App.ps1 when a download failed: when this release's
-#                      already been built from source (a from-source=<tag> version file of an earlier run), it isn't
-#                      built again (exit code 0)
+#   USB_TOOL_BUILD_FOR=<Installer|Portable|CLI>   set by _Update-App.ps1 when that folder's download failed: when this
+#                      release's already been built from source (a from-source=<tag> version file of an earlier run),
+#                      it isn't built again (exit code 0); and another folder that has the official release of this
+#                      version already (eg. the installer this update just downloaded) is kept
 #   USB_TOOL_BUILD_NO_INSTALL=1                   install nothing (Visual Studio Build Tools, Inno Setup): a build that
 #                      needs them then fails, saying what to install
 # and uses these:
-#   Start-Build -Name <app> [-NeedGB <n>]        work folder, free space check; sets $Work
+#   Start-Build -Name <app> [-NeedGB <n>] [-Tag <release>]   work folder, free space check; sets $Work (-Tag: the
+#                                                release being built, when it isn't from Get-LatestGitHubTag)
 #   Get-LatestGitHubTag <owner/repo> [-Pre] [-Match <regex>]
 #   Get-GitSource <url> <tag or branch> <folder> [-Submodules]   a shallow clone of that tag
 #   Get-File <url> <file>, Get-Text <url>, Expand-Archive7 <archive> <folder>
@@ -78,6 +80,7 @@ $script:published = @()
 $script:filledKinds = [ordered]@{}
 $script:cleared = @{}
 $script:installerRank = @{}
+$script:keptOfficial = $false
 $script:kinds = $null
 $script:iscc = $null
 $inProgressName = 'update-in-progress.txt'
@@ -155,10 +158,13 @@ function Remove-WorkFolder([string]$dir, [switch]$Ours) {
 
 # the work folder: <-WorkDir>\<app>, %TEMP%\USB-Tool-Build\<app>, or _Data\Temp\Build-<app> on the USB when the PC's
 # drive is too full (the tools folder then moves to the USB too, as the toolchains need space as well)
-function Start-Build([string]$Name, [int]$NeedGB = 2) {
+function Start-Build([string]$Name, [int]$NeedGB = 2, [string]$Tag) {
     $script:appName = $Name
     $script:appDir = Split-Path -Parent $MyInvocation.PSCommandPath
     if (-not $script:appDir) { $script:appDir = $PSScriptRoot }
+    # (-Tag: the release being built, for an app whose source isn't a GitHub release, eg. Python's v3.14.2; before any
+    # Get-LatestGitHubTag for a library it builds with, eg. FFmpeg's AviSynth+)
+    if ($Tag) { $script:sourceTag = $Tag }
     # (run by _Update-App.ps1 as a download failed: this release was already built from source by an earlier run, so
     # it isn't built again; any folder it didn't fill then, it won't now either)
     if ($env:USB_TOOL_BUILD_FOR -and $script:sourceTag) {
@@ -712,31 +718,62 @@ function Resolve-InstallerTarget([object]$kind, [string]$Arch) {
     return $intos[0]
 }
 
+# a folder on the USB to copy a build into before it replaces what's in <kindDir>\<name>: in _Data\Temp (named
+# USB-Tool-*, so an update removes one left by a build that was stopped), on the same drive, so it's moved into place
+# in one step; or beside it, when there's no _Data\Temp on that drive
+function Get-BuildStaging([string]$kindDir, [string]$name) {
+    $apps = $script:appDir; while ($apps -and (Split-Path -Leaf $apps) -ne 'Apps') { $apps = Split-Path -Parent $apps }
+    $root = if ($apps) { Join-Path (Split-Path -Parent $apps) 'Temp' }
+    if (-not $root -or [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($root)) -ne [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($kindDir))) { $root = $kindDir }
+    $safe = "$($script:appName)-$(Split-Path -Leaf $kindDir)-$name" -replace '[^A-Za-z0-9.+_-]+', '-'
+    return Join-Path $root "USB-Tool-build-$safe"
+}
+
 # puts these files and folders in <kind>\<sub> (eg. Portable\x64), in place of what was there: the first time this
-# run puts something in that build folder, it's emptied (so a second arch's build doesn't remove the first's), and
-# the kind's version file says it was built from source; update-in-progress.txt while it's being done, so a build
-# stopped part-way is downloaded again in full by the next update
+# run puts something in that build folder, it's replaced whole (so a second arch's build doesn't remove the first's),
+# by way of a folder they're all copied into first, so a copy that fails (eg. the USB is full) leaves what was there
+# as it was; and the kind's version file says it was built from source. update-in-progress.txt while it's being
+# replaced, so one stopped part-way is downloaded again in full by the next update.
 function Copy-BuildInto([string]$kindName, [string]$sub, [string[]]$paths, [string]$Version, [string]$Note) {
     $kindDir = Join-Path $script:appDir $kindName
     $target = Join-Path $kindDir $sub
-    $top = Join-Path $kindDir ($sub -split '\\')[0]
+    $topName = ($sub -split '\\')[0]
+    $top = Join-Path $kindDir $topName
     New-Item -ItemType Directory -Path $kindDir -Force | Out-Null
     $marker = Join-Path $kindDir $inProgressName
-    [IO.File]::WriteAllText($marker, "Being replaced by a build from source (build.ps1); when this is still here, it was stopped part-way, and the next update downloads it again.`r`n")
-    if (-not $script:cleared[$top]) {
-        if (Test-Path -LiteralPath $top) { Remove-Item -LiteralPath $top -Recurse -Force }
-        $script:cleared[$top] = $true
-    }
-    New-Item -ItemType Directory -Path $target -Force | Out-Null
-    foreach ($p in $paths) { Copy-Item -LiteralPath $p -Destination $target -Recurse -Force }
-    $tag = if ($script:sourceTag) { $script:sourceTag } else { $Version }
     $info = @(
         "$($script:appName) $Version, built from source on $(Get-Date -Format 'yyyy-MM-dd HH:mm') by $(Split-Path -Leaf $script:buildScript)"
         "Computer: $env:COMPUTERNAME ($env:PROCESSOR_ARCHITECTURE)$(if ($script:vsPath) { "; Visual Studio: $($script:vsPath)" })"
         "The next update downloads the official release in its place."
     )
     if ($Note) { $info += $Note }
-    [IO.File]::WriteAllText((Join-Path $target 'build.txt'), (($info -join "`r`n") + "`r`n"))
+    $infoText = ($info -join "`r`n") + "`r`n"
+    if (-not $script:cleared[$top]) {
+        $stage = Get-BuildStaging $kindDir $topName
+        if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+        $stageTarget = if ($sub -eq $topName) { $stage } else { Join-Path $stage $sub.Substring($topName.Length + 1) }
+        try {
+            New-Item -ItemType Directory -Path $stageTarget -Force | Out-Null
+            foreach ($p in $paths) { Copy-Item -LiteralPath $p -Destination $stageTarget -Recurse -Force }
+            [IO.File]::WriteAllText((Join-Path $stageTarget 'build.txt'), $infoText)
+        }
+        catch {
+            Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+            throw "Couldn't copy the build to $(Split-Path -Parent $stage) ($($_.Exception.Message)), so $top is left as it was"
+        }
+        [IO.File]::WriteAllText($marker, "Being replaced by a build from source (build.ps1); when this is still here, it was stopped part-way, and the next update downloads it again.`r`n")
+        if (Test-Path -LiteralPath $top) { Remove-Item -LiteralPath $top -Recurse -Force }
+        Move-Item -LiteralPath $stage -Destination $top
+        $script:cleared[$top] = $true
+    }
+    else {
+        # (a second arch's build into a build folder this run's already replaced, eg. x86_x64\x64 after x86_x64's x86)
+        [IO.File]::WriteAllText($marker, "Being replaced by a build from source (build.ps1); when this is still here, it was stopped part-way, and the next update downloads it again.`r`n")
+        New-Item -ItemType Directory -Path $target -Force | Out-Null
+        foreach ($p in $paths) { Copy-Item -LiteralPath $p -Destination $target -Recurse -Force }
+        [IO.File]::WriteAllText((Join-Path $target 'build.txt'), $infoText)
+    }
+    $tag = if ($script:sourceTag) { $script:sourceTag } else { $Version }
     # (no link= line, so the next update downloads the official release; built= is the date, as update.cmd's have)
     Get-ChildItem -LiteralPath $kindDir -Filter '*.version' -File | Remove-Item -Force
     $date = Get-Date -Format 'yyyy-MM-dd'
@@ -832,6 +869,21 @@ function New-BuiltInstaller([string[]]$paths, [string]$Arch, [string]$Version, [
     return $exe
 }
 
+# when built as a download failed (USB_TOOL_BUILD_FOR, see the top): whether another of the app's folders has the
+# official release of this version, or a newer one, already (eg. the installer an earlier part of this update just
+# downloaded), which is kept, as it's better than a build; its version file has the download's link= lines
+function Test-OfficialRelease([string]$kindName, [string]$Version) {
+    if (-not $env:USB_TOOL_BUILD_FOR -or $kindName -eq $env:USB_TOOL_BUILD_FOR) { return $false }
+    $file = Get-ChildItem -LiteralPath (Join-Path $script:appDir $kindName) -Filter '*.version' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $file -or -not (Select-String -LiteralPath $file.FullName -Pattern '^link=' -Quiet)) { return $false }
+    if ($file.Name -notmatch '^(?:[A-Za-z0-9-]+\.)?v(.+)_\d{4}-\d{2}-\d{2}\.version$') { return $false }
+    $have = $Matches[1] -replace '^v(?=\d)'
+    $want = (($Version -replace '^v(?=\d)') -split '\s')[0] -replace '[\\/:*?"<>|]', '_'
+    if ($have -eq $want) { return $true }
+    $a = $null; $b = $null
+    return ([version]::TryParse($have, [ref]$a) -and [version]::TryParse($want, [ref]$b) -and $a -ge $b)
+}
+
 # puts the build in the app's folders (see the top): -From a folder (only -Files from it, when given) or one file
 # (eg. a portable .exe or an installer), built for -Arch (x64, x86, ARM64, or a combined build folder: x86_x64, Any);
 # -Kind: only into that folder (eg. a separate command-line build into CLI)
@@ -852,6 +904,8 @@ function Publish-Build([string]$From, [string]$Arch = 'x64', [string]$Version, [
     $buildFiles = @(Get-BuildFiles $item.FullName $paths)
     $kinds = Get-AppKinds
     $placed = @()
+    # (the kinds this build would go in: placed, or kept as they have the official release, see Test-OfficialRelease)
+    $usable = @()
     $mainRel = $null
     foreach ($k in @($kinds.Values | Where-Object { $_.Name -ne 'Installer' })) {
         if ($Kind -and $k.Name -ne $Kind) { continue }
@@ -863,15 +917,25 @@ function Publish-Build([string]$From, [string]$Arch = 'x64', [string]$Version, [
         if (-not $Kind -and -not @($buildFiles | Where-Object { -not (Test-InstallerName $_.Name) })) { continue }
         $sub = Resolve-BuildTarget $k $Arch
         if (-not $sub) { Say "(update.cmd keeps no $Arch build in the $($k.Name) folder (only $($k.Intos -join ', ')), so this one isn't put there)"; continue }
+        $usable += $k.Name
+        if ($k.Name -eq 'Portable' -and $hits) { $mainRel = $hits[0].Rel }
+        if (Test-OfficialRelease $k.Name $Version) {
+            Say "(the $($k.Name) folder has the official release of $Version already, so it's kept)"
+            $script:keptOfficial = $true
+            continue
+        }
         Copy-BuildInto $k.Name $sub $paths $Version $Note
         $placed += $k.Name
-        if ($k.Name -eq 'Portable' -and $hits) { $mainRel = $hits[0].Rel }
     }
     $ik = if ($kinds.Contains('Installer')) { $kinds['Installer'] }
-    if ($ik -and (-not $Kind -or $Kind -eq 'Installer')) {
+    if ($ik -and (-not $Kind -or $Kind -eq 'Installer') -and (Test-OfficialRelease 'Installer' $Version)) {
+        Say "(the Installer folder has the official release of $Version already, so it's kept)"
+        $script:keptOfficial = $true
+    }
+    elseif ($ik -and (-not $Kind -or $Kind -eq 'Installer')) {
         $setups = @(if ($ik.Patterns) { Find-BuildMatches $buildFiles $ik.Patterns -Installers } elseif ($Kind) { $buildFiles | Where-Object { Test-InstallerName $_.Name } })
         $setupPaths = @($setups | ForEach-Object { $_.Full })
-        if (-not $setupPaths -and $placed -contains 'Portable') {
+        if (-not $setupPaths -and $usable -contains 'Portable') {
             $made = New-BuiltInstaller $paths $Arch $Version $mainRel
             if ($made) { $setupPaths = @($made) }
         }
@@ -892,10 +956,10 @@ function Publish-Build([string]$From, [string]$Arch = 'x64', [string]$Version, [
             }
         }
         elseif (-not $Kind -or $Kind -eq 'Installer') {
-            Say "(this $Arch build has no installer that install.cmd starts ($($ik.Patterns -join ' or '))$(if ($placed -notcontains 'Portable') { ' and no portable build to make one from' }), so the Installer folder isn't changed for it)"
+            Say "(this $Arch build has no installer that install.cmd starts ($($ik.Patterns -join ' or '))$(if ($usable -notcontains 'Portable') { ' and no portable build to make one from' }), so the Installer folder isn't changed for it)"
         }
     }
-    if (-not $placed) { Say "WARNING: nothing from this $Arch build was put in $($script:appName)'s folders" }
+    if (-not $placed -and -not $usable) { Say "WARNING: nothing from this $Arch build was put in $($script:appName)'s folders" }
 }
 
 # writes checksums.sfv and the parity data of each folder the build was put in (as an update does), with
@@ -904,6 +968,17 @@ function Write-BuildChecksums {
     foreach ($kindName in @($script:filledKinds.Keys)) {
         $dir = $script:filledKinds[$kindName]
         if (Test-Path -LiteralPath (Join-Path $dir $inProgressName)) { continue }
+        # (the build folders update.cmd keeps that this build didn't replace, eg. x86 and ARM64 when it was built for
+        # x64 only: they still have the earlier official release, which the version file and the report say)
+        $older = @(@((Get-AppKinds)[$kindName].Intos) | ForEach-Object { ($_ -split '\\')[0] } | Select-Object -Unique |
+            Where-Object { (Test-Path -LiteralPath (Join-Path $dir $_)) -and -not $script:cleared[(Join-Path $dir $_)] })
+        if ($older) {
+            Say "(this build isn't for the $kindName folder's $($older -join ', ') build folder$(if ($older.Count -gt 1) { 's' }), which keep$(if ($older.Count -eq 1) { 's' }) the earlier official release)"
+            foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.version' -File)) {
+                $text = [IO.File]::ReadAllText($f.FullName)
+                if ($text -match 'from-source=' -and $text -notmatch 'older=') { [IO.File]::WriteAllText($f.FullName, $text.TrimEnd() + "`r`nolder=$($older -join ', ')") }
+            }
+        }
         Say "Writing the $kindName folder's checksums and parity data..."
         $out = & {
             $ErrorActionPreference = 'Continue'
@@ -919,6 +994,9 @@ function Get-NothingNote([string]$name) { Join-Path $script:buildRoot "_results\
 
 function Complete-Build {
     if (-not $script:published) {
+        # (not when a folder was kept as it has the official release: another part's download may fail another time,
+        # and this build can be put in its folder then)
+        if ($script:keptOfficial) { Fail "Nothing this build made is what $($script:appName)'s $env:USB_TOOL_BUILD_FOR folder needs (what's in the others is the official release already)" }
         if ($script:sourceTag) {
             $note = Get-NothingNote $script:appName
             New-Item -ItemType Directory -Path (Split-Path -Parent $note) -Force | Out-Null

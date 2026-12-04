@@ -19,7 +19,7 @@ if (-not $Version) {
         Sort-Object { [version]($_ + $(if ($_ -notmatch '\.') { '.0' })) } | Select-Object -Last 1
     if (-not $Version) { throw "Couldn't find the latest version on $site" }
 }
-$work = Start-Build -Name 'Wget' -NeedGB 2
+$work = Start-Build -Name 'Wget' -NeedGB 2 -Tag $Version
 
 $libs = 'gcc', 'pkgconf', 'openssl', 'zlib', 'pcre2', 'libpsl', 'libidn2', 'libunistring', 'libiconv'
 Use-Msys2 -Packages (@('make', 'patch', 'tar', 'gzip', 'mingw-w64-x86_64-c-ares') + ($libs | ForEach-Object { "mingw-w64-x86_64-$_" }) + ($libs | ForEach-Object { "mingw-w64-i686-$_" }))

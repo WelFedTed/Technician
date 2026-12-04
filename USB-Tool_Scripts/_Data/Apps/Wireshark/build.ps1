@@ -24,7 +24,7 @@ else {
     if (-not $ver) { throw "Couldn't find the latest version on wireshark.org" }
 }
 $tag = "v$ver"
-$work = Start-Build -Name 'Wireshark' -NeedGB 10
+$work = Start-Build -Name 'Wireshark' -NeedGB 10 -Tag $tag
 $src = Join-Path $work 'src'
 $env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'core.longpaths'; $env:GIT_CONFIG_VALUE_0 = 'true'
 Get-GitSource $repoUrl $tag $src

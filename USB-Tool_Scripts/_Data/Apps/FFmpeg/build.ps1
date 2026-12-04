@@ -26,7 +26,7 @@ else {
     $tag = $tags | Sort-Object { [version](($_ -replace '^n') + $(if ($_ -notmatch '\.') { '.0' })) } | Select-Object -Last 1
 }
 $ver = $tag -replace '^n'
-$work = Start-Build -Name 'FFmpeg' -NeedGB 4
+$work = Start-Build -Name 'FFmpeg' -NeedGB 4 -Tag $tag
 $src = Join-Path $work 'src'
 Get-GitSource "https://github.com/$repo.git" $tag $src
 # (AviSynth+'s C headers: FFmpeg loads AviSynth.dll itself when a script is opened; MSYS2 has no package of them)

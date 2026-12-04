@@ -26,7 +26,7 @@ if (-not $Version) {
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+\.(\d+)$') { throw "-Version should look like 6.2.0.2996 (its last part is the Subversion revision)" }
 $revision = $Matches[1]
-$work = Start-Build -Name 'Eraser' -NeedGB 2
+$work = Start-Build -Name 'Eraser' -NeedGB 2 -Tag $Version
 # (the solution refers to ..\..\..\EraserExtras for its BevelLine control, so the source goes two folders deeper than
 # the work folder, and the control (from the repository's vendor folder) into EraserExtras there)
 $src = Join-Path $work 'e\trunk\eraser'

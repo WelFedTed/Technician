@@ -17,7 +17,7 @@ if (-not $Version) {
     if (-not $Version) { throw "Couldn't find the latest version on download.wireguard.com" }
 }
 $tag = 'v' + ($Version -replace '^v')
-$work = Start-Build -Name 'WireGuard' -NeedGB 3
+$work = Start-Build -Name 'WireGuard' -NeedGB 3 -Tag $tag
 $src = Join-Path $work 'src'
 Get-GitSource 'https://git.zx2c4.com/wireguard-windows' $tag $src
 

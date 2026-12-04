@@ -22,7 +22,7 @@ if (-not $Version) {
     $Version = [regex]::Match($xml, '<latest-source>.*?<version>([^<]+)</version>').Groups[1].Value
     if (-not $Version) { throw "Couldn't find the latest version in https://mkvtoolnix.download/latest-release.xml" }
 }
-$work = Start-Build -Name 'MKVToolNix' -NeedGB 6
+$work = Start-Build -Name 'MKVToolNix' -NeedGB 6 -Tag $Version
 Get-File "https://mkvtoolnix.download/sources/mkvtoolnix-$Version.tar.xz" (Join-Path $work "mkvtoolnix-$Version.tar.xz")
 
 $libs = 'gcc', 'pkgconf', 'autotools', 'boost', 'fmt', 'gmp', 'libebml', 'libmatroska', 'pugixml', 'qt6-base',

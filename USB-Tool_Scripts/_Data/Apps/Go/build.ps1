@@ -9,7 +9,7 @@ trap { Stop-Build $_ }
 # Usage: build.cmd [-Version <1.x.y>] [-KeepWork] [-WorkDir <folder>]
 
 $goVersion = if ($Version) { 'go' + ($Version -replace '^go') } else { (Get-Text 'https://go.dev/dl/?mode=json' | ConvertFrom-Json)[0].version }
-$work = Start-Build -Name 'Go' -NeedGB 3
+$work = Start-Build -Name 'Go' -NeedGB 3 -Tag $goVersion
 
 $archive = Join-Path $work "$goVersion.src.tar.gz"
 Say "Getting the source ($goVersion)..."

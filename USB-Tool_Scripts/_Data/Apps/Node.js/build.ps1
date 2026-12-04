@@ -20,7 +20,7 @@ if (-not $Version) {
     $Version = $rel.version
 }
 $ver = $Version -replace '^v'
-$work = Start-Build -Name 'Node.js' -NeedGB 15
+$work = Start-Build -Name 'Node.js' -NeedGB 15 -Tag $Version
 $tarball = Join-Path $work "node-v$ver.tar.xz"
 Get-File "https://nodejs.org/dist/v$ver/node-v$ver.tar.xz" $tarball
 Say 'Unpacking the source...'

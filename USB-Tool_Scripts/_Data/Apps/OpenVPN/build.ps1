@@ -24,7 +24,7 @@ elseif ($Version) { $tags = @($tags | Where-Object { $_ -like "OpenVPN-$($Versio
 $tag = $tags | Sort-Object { $v = [regex]::Match($_, '^OpenVPN-(\d+\.\d+\.\d+)-I(\d+)$'); [version]"$($v.Groups[1].Value).$([int]$v.Groups[2].Value)" } | Select-Object -Last 1
 if (-not $tag) { throw "openvpn-build has no release tag for OpenVPN $Version" }
 $ver = $tag -replace '^OpenVPN-'
-$work = Start-Build -Name 'OpenVPN' -NeedGB 8
+$work = Start-Build -Name 'OpenVPN' -NeedGB 8 -Tag $tag
 $env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'core.longpaths'; $env:GIT_CONFIG_VALUE_0 = 'true'
 $src = Join-Path $work 'src'
 Get-GitSource "https://github.com/$repo.git" $tag $src -Submodules

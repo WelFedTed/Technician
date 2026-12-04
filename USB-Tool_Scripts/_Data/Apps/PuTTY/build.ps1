@@ -18,7 +18,7 @@ else {
     if (-not $m.Success) { throw "Couldn't find the latest PuTTY version on its download page" }
     $ver = $m.Groups[1].Value
 }
-$work = Start-Build -Name 'PuTTY' -NeedGB 1
+$work = Start-Build -Name 'PuTTY' -NeedGB 1 -Tag $ver
 $base = "https://the.earth.li/~sgtatham/putty/$ver"
 Say "Getting the PuTTY $ver source..."
 Get-File "$base/putty-$ver.tar.gz" (Join-Path $work "putty-$ver.tar.gz")

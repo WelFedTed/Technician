@@ -20,7 +20,7 @@ else {
     if (-not $tag) { throw "Couldn't find the latest release tag in $repoUrl" }
 }
 $ver = $tag -replace '^v'
-$work = Start-Build -Name 'Win32 Disk Imager' -NeedGB 1
+$work = Start-Build -Name 'Win32 Disk Imager' -NeedGB 1 -Tag $tag
 $src = Join-Path $work 'src'
 Get-GitSource $repoUrl $tag $src
 
