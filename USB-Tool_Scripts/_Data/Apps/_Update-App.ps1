@@ -64,6 +64,11 @@
 #       [-Action <script> -ActionText <text>]   a script in the app folder that gets it instead (eg. Aseprite's
 #                                     build.cmd), offered in Update-Tool's report
 #       [-GitHub <owner/repo>]        counts as up to date when the USB already has the latest release's version
+#         [-BuildScript <script>]     ... and when a newer release is out, runs this PowerShell script in the app's
+#                                     folder (eg. Aseprite's build.ps1) with -Unattended to build it: exit code 0 =
+#                                     built (updated), 3 = this PC can't build it (eg. no Visual Studio C++ tools:
+#                                     nothing is installed for it), so it's left to be updated by hand, else failed
+#                                     (the copy on the USB is kept)
 #       [-NoUpdates]                  the app isn't updated any more (eg. CodeTwo's QR tool, last released in
 #                                     2019): counts as up to date once it's been saved on the USB
 #         [-Hash "<sha256>,..."]      ... and a disc image or large installer saved by hand must have one of
@@ -178,7 +183,7 @@ param(
     [string]$UrlFormat, [string]$UrlFormat86, [string]$UrlFormatArm, [string]$Page86, [string]$PageArm,
     [string]$GitHub, [string]$Asset, [string]$Asset86, [string]$AssetArm,
     [string]$Winget, [string]$WingetType, [string]$WingetScope,
-    [switch]$Manual, [switch]$NoUpdates, [switch]$Final, [string]$Note, [string]$Action, [string]$ActionText, [string]$RgAdguard, [string]$ArchiveOrg, [string]$SavedName,
+    [switch]$Manual, [switch]$NoUpdates, [switch]$Final, [string]$Note, [string]$Action, [string]$ActionText, [string]$BuildScript, [string]$RgAdguard, [string]$ArchiveOrg, [string]$SavedName,
     [string]$SaveAs, [string]$SaveAs86, [string]$SaveAsArm, [string]$Hash, [string]$Hash86, [string]$HashArm, [string]$Signer,
     [switch]$Extract, [switch]$Sfx, [switch]$Paf, [string]$Into, [string]$Into86, [string]$IntoArm,
     [switch]$Flatten, [switch]$Clean, [string]$Keep, [string]$DataFolder,
@@ -2912,6 +2917,43 @@ if ($Manual) {
             exit 0
         }
         if ($latest) { Say "The latest release is $latest; $(if ($have) { "this USB has $have" } else { "it isn't on this USB yet" })." }
+        # a newer release, and a script that builds it (see -BuildScript): built here when this PC can
+        if ($latest -and $BuildScript) {
+            $appHome = [IO.Path]::GetFullPath($AppDir).TrimEnd('\')
+            while ($appHome -and -not (Test-Path -LiteralPath (Join-Path $appHome 'update.cmd'))) { $appHome = Split-Path -Parent $appHome }
+            $builder = if ($appHome) { Join-Path $appHome $BuildScript } else { '' }
+            if (-not $builder -or -not (Test-Path -LiteralPath $builder)) { Say "WARNING: there's no $BuildScript to build it with" }
+            elseif ($CheckOnly) { Say "CHECK: it would be built with $BuildScript, if this PC has what that needs" }
+            else {
+                Say "Building $latest with $BuildScript (if this PC can: this takes 10-40 minutes)..."
+                # (its own output in this log, without the build's thousands of progress lines, eg. "[12/2000] Building CXX ...")
+                # (with 'Continue': with 'Stop', Windows PowerShell treats anything the build writes to stderr, eg. a
+                # compiler warning, as a failure)
+                $wasPreference = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try {
+                    & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $builder -Unattended 2>&1 |
+                        ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^\[\d+/\d+\] ' -and $_.Trim() } | ForEach-Object { Say "  $_" }
+                    $buildCode = $LASTEXITCODE
+                }
+                finally { $ErrorActionPreference = $wasPreference }
+                Dbg "$BuildScript -Unattended: exit code $buildCode"
+                if ($buildCode -eq 0) {
+                    # (its version file and files are new: the checksums and parity data written again)
+                    Save-ManualChecksums $true
+                    Say 'Done'
+                    Write-Report 'updated' @{ latest = $latest }
+                    exit 0
+                }
+                if ($buildCode -ne 3) {
+                    $message = "Building $latest with $BuildScript failed (exit code $buildCode; its log has why). The copy on this USB was kept as it was, unless the log says otherwise."
+                    Say "FAILED: $message"
+                    Write-Report 'failed' @{ message = $message; latest = $latest }
+                    exit 1
+                }
+                Say "This PC can't build it, so it's left to be updated by hand."
+            }
+        }
     }
     # an app that isn't updated any more only needs saving once (anything there besides the update's own files)
     if ($NoUpdates) {

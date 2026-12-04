@@ -16,6 +16,10 @@
 #   -Yes        install Visual Studio's build tools without asking first, when they're missing
 #   -NoInstaller  only make the portable build (no installer .exe)
 #   -KeepWork   keep the source, Skia and build files afterwards (eg. to rebuild faster)
+#   -Unattended  for Update-Tool (see _Update-App.ps1's -BuildScript): installs nothing and asks nothing; when this PC
+#               can't build it (Visual Studio's C++ tools or Inno Setup missing, or too little free space), it stops
+#               with exit code 3, so the update leaves it to be built by hand
+# Exit codes: 0 = built (or already built), 1 = failed, 3 = this PC can't build it (with -Unattended)
 # The result matches the official portable build (Aseprite.exe, data with the translations, docs, the Explorer
 # thumbnailer with its Install/UninstallThumbnailer.bat, aseprite.ini so it runs portable, EULA.txt), except
 # for what only the official builds have: crash reporting (aseprite_crashpad_handler.exe), safe_dialogs.exe
@@ -25,7 +29,8 @@ param(
     [switch]$Yes,
     [switch]$NoInstaller,
     [string]$WorkDir,
-    [switch]$KeepWork
+    [switch]$KeepWork,
+    [switch]$Unattended
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,6 +43,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Say([string]$message) { Write-Host $message }
 function Fail([string]$message) { Say ''; Say "FAILED: $message"; exit 1 }
+# (-Unattended: this PC can't build it, which isn't a failure: Update-Tool leaves it to be built by hand)
+function Skip([string]$message) { Say "CAN'T BUILD HERE: $message"; exit 3 }
 
 function Get-Text([string]$address) {
     $text = & $curl -sSL --fail --retry 2 --connect-timeout 20 -A $userAgent $address | Out-String
@@ -94,6 +101,7 @@ function Find-VcVars {
     return $null
 }
 $vcvars = Find-VcVars
+if (-not $vcvars -and $Unattended) { Skip "this PC doesn't have Visual Studio's C++ build tools (they're never installed by Update-Tool)" }
 if (-not $vcvars) {
     Say "This PC doesn't have Visual Studio's C++ build tools, which Aseprite needs to build."
     $go = $Yes
@@ -128,6 +136,7 @@ function Find-Iscc {
 }
 $iscc = Find-Iscc
 if (-not $iscc -and $NoInstaller) { }
+elseif (-not $iscc -and $Unattended) { Skip "this PC doesn't have Inno Setup 6, which makes the installer (it's never installed by Update-Tool)" }
 elseif (-not $iscc) {
     if (Install-WithWinget 'JRSoftware.InnoSetup' 'Inno Setup (for this user)' @('--scope', 'user')) { $iscc = Find-Iscc }
     if (-not $iscc) {
@@ -151,6 +160,7 @@ if (-not $WorkDir) {
 }
 New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
 $free = Get-FreeSpace $WorkDir
+if ($free -lt 5GB -and $Unattended) { Skip ("only {0:N1} GB is free where it would be built ({1}); it needs about 5 GB" -f ($free / 1GB), $WorkDir) }
 if ($free -lt 5GB) { Fail ("Only {0:N1} GB is free where the build happens ({1}); it needs about 5 GB. Free some space, or use -WorkDir to build somewhere else." -f ($free / 1GB), $WorkDir) }
 $tools = Join-Path $WorkDir 'tools'
 New-Item -ItemType Directory -Path $tools -Force | Out-Null

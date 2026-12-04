@@ -11,6 +11,17 @@ set "PSModulePath="
 set "result=0"
 set "resultRank=0"
 
+rem Portable (first: when a newer release is out and this PC has Visual Studio's C++ tools and Inno Setup, build.ps1
+rem builds it, making the installer too, so the Installer part below then finds it up to date; nothing is installed
+rem for it, so on any other PC it's left to be built by hand with build.cmd)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Portable" ^
+    -Name "Aseprite" ^
+    -Manual -GitHub "aseprite/aseprite" -BuildScript "build.ps1" ^
+    -Action "build.cmd" -ActionText "Build Aseprite from source: makes the portable build and the installer" ^
+    -Page "https://github.com/aseprite/aseprite/blob/main/INSTALL.md" ^
+    -Note "Aseprite is sold ready-built (aseprite.org, Steam). To build it from source instead, run build.cmd in this folder on a PC with Visual Studio 2022 and its C++ tools; it puts the build in Portable\x64. Update-Tool builds new releases itself on a PC that has Visual Studio's C++ tools and Inno Setup."
+call :result
+
 rem Installer
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Installer" ^
     -Name "Aseprite (installer)" ^
@@ -18,15 +29,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -A
     -Action "build.cmd" -ActionText "Build Aseprite from source: makes the portable build and the installer" ^
     -Page "https://github.com/aseprite/aseprite/blob/main/INSTALL.md" ^
     -Note "build.cmd in this folder makes the installer along with the portable build (see the Portable note)."
-call :result
-
-rem Portable
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\_Update-App.ps1" -AppDir "%~dp0Portable" ^
-    -Name "Aseprite" ^
-    -Manual -GitHub "aseprite/aseprite" ^
-    -Action "build.cmd" -ActionText "Build Aseprite from source: makes the portable build and the installer" ^
-    -Page "https://github.com/aseprite/aseprite/blob/main/INSTALL.md" ^
-    -Note "Aseprite is sold ready-built (aseprite.org, Steam). To build it from source instead, run build.cmd in this folder on a PC with Visual Studio 2022 and its C++ tools; it puts the build in Portable\x64."
 call :result
 
 if /i not "%~1" == "/nopause" pause
