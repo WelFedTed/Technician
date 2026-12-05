@@ -38,6 +38,8 @@
 #       [-WingetType <type>]          when it has several installers for one architecture, prefer this type
 #                                     (eg. msi, exe, msix, inno, nullsoft, wix)
 #       [-WingetScope user|machine]   ... and this scope (default: machine)
+#       [-SaveAs <name>]              save the installer under this name (and -SaveAs86 / -SaveAsArm), for a link with
+#                                     no file name in it (eg. Adobe Creative Cloud's ...wam/download?sapCode=KCCC)
 #   -Site <url>                       a web page that works offline, eg. a monitor test: the page and every file it
 #                                     uses from its own folder (scripts, styles, images, fonts) are copied into
 #                                     -Into, the page as index.html (or its own name), so it opens from the USB.
@@ -766,20 +768,23 @@ function Get-WingetJobs {
     $main = Select-WingetInstaller $package.Installers @('x64')
     if (-not $main) { $main = Select-WingetInstaller $package.Installers @('x86', 'neutral') }
     if (-not $main) { throw "No x64 or x86 installer in winget's $Winget $($package.Version)" }
-    $found += [pscustomobject]@{ Installer = $main; Into = $Into }
-    foreach ($alt in @(@{ Into = $Into86; Arches = @('x86', 'neutral'); Name = '32-bit' }, @{ Into = $IntoArm; Arches = @('arm64'); Name = 'ARM64' })) {
+    $found += [pscustomobject]@{ Installer = $main; Into = $Into; SaveAs = $SaveAs }
+    foreach ($alt in @(@{ Into = $Into86; SaveAs = $SaveAs86; Arches = @('x86', 'neutral'); Name = '32-bit' }, @{ Into = $IntoArm; SaveAs = $SaveAsArm; Arches = @('arm64'); Name = 'ARM64' })) {
         if (-not $alt.Into) { continue }
         $installer = Select-WingetInstaller $package.Installers $alt.Arches
         if (-not $installer) { Say "winget's $Winget $($package.Version) has no $($alt.Name) installer, so there's none in $($alt.Into)"; continue }
         # (the same download for both, unless each takes its own installer from one .zip, eg. RealVNC's MSIs)
         if ($installer.Url -eq $main.Url -and "$($installer.Nested)" -eq "$($main.Nested)") { continue }
-        $found += [pscustomobject]@{ Installer = $installer; Into = $alt.Into }
+        $found += [pscustomobject]@{ Installer = $installer; Into = $alt.Into; SaveAs = $alt.SaveAs }
     }
     # a .zip holding the installer: unzip it, and keep just the installer (unless it's the app itself)
     if ($main.Type -eq 'zip') { $script:Extract = $true }
     foreach ($f in $found) {
         $takeOnly = if ($f.Installer.Type -eq 'zip' -and $f.Installer.NestedType -ne 'portable') { @($f.Installer.Nested) } else { @() }
-        [pscustomobject]@{ Link = $f.Installer.Url; SaveAs = $null; Into = $f.Into; Inner = $null; Sha256 = $f.Installer.Sha256; TakeOnly = $takeOnly }
+        # (-SaveAs names a download whose link has no file name in it, eg. Adobe's ...wam/download?sapCode=KCCC; not a
+        # .zip, whose installer inside it is kept under its own name)
+        $saveAs = if ($f.Installer.Type -ne 'zip' -and $f.SaveAs) { $f.SaveAs } else { $null }
+        [pscustomobject]@{ Link = $f.Installer.Url; SaveAs = $saveAs; Into = $f.Into; Inner = $null; Sha256 = $f.Installer.Sha256; TakeOnly = $takeOnly }
     }
 }
 
