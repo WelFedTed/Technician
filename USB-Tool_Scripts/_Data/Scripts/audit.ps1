@@ -668,6 +668,12 @@ function Get-WarrantyLink([string]$Maker, [string]$Serial) {
 
 # a folder's size, with files kept only in the cloud (OneDrive's online-only files) counted apart, as they take no
 # space here. Stops at the deadline (Partial), skips folders it can't read (Denied) and folder links
+# whether a file or folder is there: $true or $false, or $null when that can't be told (eg. in another person's
+# folder, without admin, where Test-Path stops with "Access is denied" rather than saying no)
+function Test-PathOrDenied([string]$Path) {
+    try { return [bool](Test-Path -LiteralPath $Path -ErrorAction Stop) } catch { return $null }
+}
+
 function Measure-Folder([string]$Path, [datetime]$Deadline) {
     $r = [pscustomobject]@{ Bytes = [double]0; CloudBytes = [double]0; Files = 0; Partial = $false; Denied = $false }
     $stack = New-Object System.Collections.Stack
@@ -743,7 +749,7 @@ function Get-BrowserExtensions($UserProfile) {
         'Vivaldi' = "$local\Vivaldi\User Data"; 'Chromium' = "$local\Chromium\User Data"; 'Opera' = "$roam\Opera Software\Opera Stable"; 'Opera GX' = "$roam\Opera Software\Opera GX Stable" }
     foreach ($b in $chromium.Keys) {
         $root = $chromium[$b]
-        if (-not (Test-Path -LiteralPath $root)) { continue }
+        if (-not (Test-PathOrDenied $root)) { continue }
         $profileNames = @{}
         try {
             $ls = Get-Content -LiteralPath (Join-Path $root 'Local State') -Raw -ErrorAction Stop | ConvertFrom-Json
@@ -1264,7 +1270,7 @@ if ($lastBoot) { $sum['Last started'] = '{0} ({1} ago)' -f (Format-Date $lastBoo
 $sum['Windows installed'] = Format-Date $os.InstallDate
 
 # the people who use this PC: their profile folders (signed-in people first) and where their files are saved
-$script:userProfiles = @(Get-Cim Win32_UserProfile -Filter 'Special = False' | Where-Object { $_.LocalPath -and (Test-Path -LiteralPath $_.LocalPath) } | Sort-Object { -not $_.Loaded }, LocalPath)
+$script:userProfiles = @(Get-Cim Win32_UserProfile -Filter 'Special = False' | Where-Object { $_.LocalPath -and (Test-PathOrDenied $_.LocalPath) -ne $false } | Sort-Object { -not $_.Loaded }, LocalPath)
 $script:userFolders = @{}
 foreach ($pr in $script:userProfiles) { try { $script:userFolders[[string]$pr.SID] = Get-UserFolders $pr } catch { } }
 
@@ -1390,8 +1396,12 @@ Add-Section 'hardware' 'Hardware' {
             $kind = (@($p.MediaType, $p.BusType) | Where-Object { $_ -and $_ -ne 'Unspecified' }) -join ' '
             $life = Get-LifeLeft $p $rel[[string]$p.DeviceId]
             $lifeText = if (-not $life) { '' } elseif ($life.Kind) { ', ' + $life.Text + ' life left' } else { ', life left ' + $life.Text }
-            $diskLines += '{0}: {1} {2}, {3}{4}' -f $p.FriendlyName, (Format-Bytes $p.Size), $kind, $p.HealthStatus, $lifeText
-            $diskHeads[[string]$p.DeviceId] = 'Disk {0}: {1}, {2} {3}, {4}{5}' -f $p.DeviceId, $p.FriendlyName, (Format-Bytes $p.Size), $kind, $p.HealthStatus, $lifeText
+            # its partition style: GPT, MBR, or RAW (not set up yet)
+            $n = [int]$p.DeviceId
+            $style = [string](@($dk | Where-Object { $_.Number -eq $n }) | Select-Object -First 1).PartitionStyle
+            $styleText = switch ($style) { '' { '' } 'RAW' { ', RAW (not set up)' } default { ', ' + $style } }
+            $diskLines += '{0}: {1} {2}{3}, {4}{5}' -f $p.FriendlyName, (Format-Bytes $p.Size), $kind, $styleText, $p.HealthStatus, $lifeText
+            $diskHeads[[string]$p.DeviceId] = 'Disk {0}: {1}, {2} {3}{4}, {5}{6}' -f $p.DeviceId, $p.FriendlyName, (Format-Bytes $p.Size), $kind, $styleText, $p.HealthStatus, $lifeText
             if ($p.HealthStatus -and $p.HealthStatus -ne 'Healthy') { Add-Attention 'bad' ('Disk {0} ({1}) reports its health as {2}.' -f $p.DeviceId, $p.FriendlyName, $p.HealthStatus) 'hardware' }
             $r = $rel[[string]$p.DeviceId]
             if ($r -and $r.Wear -ge 90) { Add-Attention 'bad' ('Disk {0} ({1}) is {2}% worn out.' -f $p.DeviceId, $p.FriendlyName, $r.Wear) 'hardware' }
@@ -1963,7 +1973,9 @@ Add-Section 'users' 'Users and accounts' {
             $acct = Convert-Sid $pr.SID
             foreach ($o in $uf.OneDrive) { $odRows += [pscustomobject]@{ Account = $acct; Kind = $(if ($o.Business) { 'Work or school' } else { 'Personal' }); Email = $o.Email; Folder = $o.Folder } }
             foreach ($f in $uf.Folders) {
-                $m = if (Test-Path -LiteralPath $f.Path) { Measure-Folder $f.Path $deadline } else { $null }
+                # (a folder that can't be looked in, eg. another person's without admin, says "needs admin")
+                $there = Test-PathOrDenied $f.Path
+                $m = if ($there) { Measure-Folder $f.Path $deadline } elseif ($null -eq $there) { [pscustomobject]@{ Bytes = [double]0; CloudBytes = [double]0; Files = 0; Partial = $false; Denied = $true } } else { $null }
                 $rows += [pscustomobject]@{ Account = $acct; Folder = $f.Name; Path = $f.Path; Known = $f.Known; OneDrive = $f.OneDrive; M = $m }
             }
         }
@@ -2137,7 +2149,7 @@ Add-Section 'software' 'Software' {
                 @{ Path = $desk; Deep = $false }
             )
             foreach ($pl in $places) {
-                if (-not (Test-Path -LiteralPath $pl.Path)) { continue }
+                if (-not (Test-PathOrDenied $pl.Path)) { continue }
                 $found = if ($pl.Deep) { @(Get-ChildItem -LiteralPath $pl.Path -File -Recurse -Depth 2 -Force -ErrorAction SilentlyContinue) } else { @(Get-ChildItem -LiteralPath $pl.Path -File -Force -ErrorAction SilentlyContinue) }
                 foreach ($f in $found) {
                     if (@('.pst', '.ost', '.nst') -notcontains $f.Extension.ToLower() -or $seenFiles[$f.FullName]) { continue }
