@@ -15,6 +15,8 @@ rem ----------------------------------------------------------------------------
 	rem fzf is kept on the USB like the other apps (_Data\Apps\fzf, updated by Update-Tool.cmd). Without it (before
 	rem Update-Tool has downloaded it, or on 32-bit Windows, which fzf doesn't support), this asks for part of the
 	rem name instead and lists the matches by number
+	rem The scripts in _Data\Scripts are listed too, after the apps, as "Scripts <name>" (eg. "Scripts audit" for
+	rem _Data\Scripts\audit.cmd, "Scripts gpu-scripts disable_nvidia" for one in a folder there), and started as they are
 	rem Usage: run.cmd [search]   eg. "run.cmd 7zip" starts with 7zip already typed in
 	rem It finds _Data next to itself, so the USB tool works from a drive's root (eg. Z:\run.cmd) or from any folder (eg. a copy in D:\Tools\USB-Tool)
 	rem (delayed expansion is off, so app names with ! in them are kept as they are)
@@ -23,6 +25,7 @@ rem ----------------------------------------------------------------------------
 rem Settings
 rem ----------------------------------------------------------------------------------------------------
 	set "apps=%~dp0_Data\Apps"
+	set "scripts=%~dp0_Data\Scripts"
 	rem the list of apps, saved so it's there at once (Update-Tool.cmd makes it again at the end of each run; see The Apps)
 	set "index=%apps%\_Index.txt"
 	rem the search typed after run.cmd, word by word without quotes (%* would keep the quotes of eg. run.cmd "o&o",
@@ -77,7 +80,7 @@ rem ----------------------------------------------------------------------------
 	:pick
 	set "picked="
 	set "key="
-	"%fzf%" --prompt="Run app > " --header="Type to search, Enter starts it, Ctrl+R makes the list again, Esc closes" --layout=reverse --info=inline --delimiter="[|]" --with-nth="{1}" --print-query --expect=ctrl-r --query="%query%" < "%list%" > "%pick%"
+	"%fzf%" --prompt="Run app or script > " --header="Type to search, Enter starts it, Ctrl+R makes the list again, Esc closes" --layout=reverse --info=inline --delimiter="[|]" --with-nth="{1}" --print-query --expect=ctrl-r --query="%query%" < "%list%" > "%pick%"
 	rem (2: fzf couldn't start, eg. an option an old fzf doesn't know, or a console it can't draw in: its message stays on
 	rem  screen, and the apps are searched by name instead, rather than the window just closing)
 	if "%errorlevel%" == "2" (
@@ -145,6 +148,8 @@ rem ----------------------------------------------------------------------------
 :launch
 	if not defined selected goto cleanUp
 	set "script="
+	rem (a script is listed by its own path, a file rather than a folder, so it's started as it is)
+	if exist "%apps%\%selected%" if not exist "%apps%\%selected%\" set "script=%apps%\%selected%"
 	for %%S in (run.cmd install.cmd cli.cmd) do (
 		if not defined script if exist "%apps%\%selected%\%%S" set "script=%apps%\%selected%\%%S"
 	)
@@ -228,6 +233,12 @@ rem ----------------------------------------------------------------------------
 	)
 	rem (a line whose folder, or a folder above it, starts with _ is left out: after the |, or after a \)
 	findstr /v /r /c:"|_" /c:"\\_" "%list%.all" | sort > "%list%"
+	rem then the scripts, each .cmd in _Data\Scripts or a folder in it, as _List-Apps.ps1 lists them
+	> "%list%.all" (
+		for %%F in ("%scripts%\*.cmd") do echo(Scripts %%~nF^|..\Scripts\%%~nxF
+		for /d %%D in ("%scripts%\*") do for %%F in ("%%D\*.cmd") do echo(Scripts %%~nxD %%~nF^|..\Scripts\%%~nxD\%%~nxF
+	)
+	findstr /v /r /c:"|_" /c:"\\_" "%list%.all" | sort >> "%list%"
 	del /q "%list%.all" 2>nul
 	exit /b
 

@@ -5,6 +5,10 @@
 # without one is a group of apps, so the apps inside it are found too (up to 4 folders down). Folders starting with _ are
 # notes, not apps; download folders (Installer, Portable, CLI) are never looked in, as a downloaded app can have an
 # update.cmd of its own (eg. WSUS Offline's client\Update.cmd).
+# The scripts in _Data\Scripts follow the apps: each .cmd there or in a folder there, as "Scripts <folder> <name>|
+# ..\Scripts\<path>", eg. "Scripts audit|..\Scripts\audit.cmd", "Scripts gpu-scripts disable_nvidia|..\Scripts\gpu-scripts\
+# disable_nvidia.cmd" (the path is from _Data\Apps and ends in the .cmd itself, so run.cmd starts it rather than looking
+# in it for a launcher). Names starting with _ are left out here too.
 # Written in the console's code page, as cmd's echo would (run.cmd reads the name fzf picks back from it).
 # Usage: _List-Apps.ps1 -Apps <_Data\Apps folder> -Out <list file>
 param([Parameter(Mandatory = $true)][string]$Apps, [Parameter(Mandatory = $true)][string]$Out)
@@ -29,6 +33,26 @@ function Find-Apps([string]$dir, [string]$shown, [string]$path, [int]$depth) {
     }
 }
 Find-Apps $Apps.TrimEnd('\') '' '' 1
+function Find-Scripts([string]$dir, [string]$shown, [string]$path, [int]$depth) {
+    $files = try { [IO.Directory]::GetFiles($dir, '*.cmd') } catch { @() }
+    foreach ($file in $files | Sort-Object) {
+        $name = [IO.Path]::GetFileName($file)
+        # (GetFiles' *.cmd also matches eg. .cmdx; hidden files are left out, as cmd's for leaves them out)
+        if ($name.StartsWith('_') -or -not $name.EndsWith('.cmd', [StringComparison]::OrdinalIgnoreCase)) { continue }
+        if (([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::Hidden)) { continue }
+        $lines.Add("$shown $([IO.Path]::GetFileNameWithoutExtension($name))|$path\$name")
+    }
+    if ($depth -ge 2) { return }
+    $folders = try { [IO.Directory]::GetDirectories($dir) } catch { @() }
+    foreach ($folder in $folders | Sort-Object) {
+        $name = [IO.Path]::GetFileName($folder)
+        if ($name.StartsWith('_')) { continue }
+        if (([IO.File]::GetAttributes($folder) -band [IO.FileAttributes]::Hidden)) { continue }
+        Find-Scripts $folder "$shown $name" "$path\$name" ($depth + 1)
+    }
+}
+$scripts = Join-Path (Split-Path $Apps.TrimEnd('\') -Parent) 'Scripts'
+if ([IO.Directory]::Exists($scripts)) { Find-Scripts $scripts 'Scripts' '..\Scripts' 1 }
 # (the console's code page, as cmd reads the file in it: usually the OEM one, eg. 437 or 850, but 65001 when Windows'
 # "UTF-8 for worldwide language support" is on, which is written without a BOM, as cmd's echo would)
 $codePage = try { [Console]::OutputEncoding.CodePage } catch { [Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage }
