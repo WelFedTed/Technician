@@ -1254,9 +1254,9 @@ $bitlocker = Get-BitLockerInfo
 $hasBattery = @(Get-Cim Win32_Battery).Count -gt 0
 
 $script:sum = [ordered]@{}
-foreach ($k in @('Computer', 'Make and model', 'Motherboard', 'Serial number', 'Type', 'Windows', 'Windows 11 upgrade', 'Windows 10 ESU', 'Activation', 'Processor', 'Memory', 'Storage', 'Graphics', 'BIOS', 'Security', 'Network', 'Joined to', 'Signed in', 'Last started', 'Windows installed')) { $script:sum[$k] = $null }
+foreach ($k in @('Hostname', 'Make and model', 'Motherboard', 'Serial number', 'Type', 'Windows', 'Windows 11 upgrade', 'Windows 10 ESU', 'Activation', 'Processor', 'Memory', 'Storage', 'Graphics', 'BIOS', 'Security', 'Network', 'Joined to', 'Signed in', 'Last started', 'Windows installed')) { $script:sum[$k] = $null }
 $sum = $script:sum
-$sum['Computer'] = $env:COMPUTERNAME
+$sum['Hostname'] = $env:COMPUTERNAME
 $sum['Make and model'] = (@($maker, $modelText) | Where-Object { $_ }) -join ' '
 $sum['Motherboard'] = $boardFull
 $warranty = Get-WarrantyLink $maker $serial
@@ -1437,7 +1437,7 @@ Add-Section 'hardware' 'Hardware' {
             $letter = [string]$v.DriveLetter + ':'
             $freePct = if ($v.Size) { [double]$v.SizeRemaining / [double]$v.Size * 100 } else { 100 }
             if ([string]$v.DriveType -eq 'Fixed') {
-                $volLines += '{0} {1} free of {2}, {3} used' -f $letter, (Format-Bytes $v.SizeRemaining), (Format-Bytes $v.Size), (Format-Bytes ([double]$v.Size - [double]$v.SizeRemaining))
+                $volLines += '{0}{1} {2} free of {3}, {4} used' -f $letter, $(if ($v.FileSystem) { ' ' + $v.FileSystem }), (Format-Bytes $v.SizeRemaining), (Format-Bytes $v.Size), (Format-Bytes ([double]$v.Size - [double]$v.SizeRemaining))
                 $free = [double]$v.SizeRemaining
                 $isSystem = $letter -eq $env:SystemDrive
                 $what = if ($isSystem) { "$letter (where Windows is)" } else { $letter }
@@ -1446,7 +1446,7 @@ Add-Section 'hardware' 'Hardware' {
                 elseif ($free -lt 15GB -or ($freePct -lt 10 -and $free -lt 50GB)) { Add-Attention 'warn' ('{0} is getting full: {1} free ({2:N0}%).' -f $what, (Format-Bytes $free), $freePct) 'hardware' }
             }
         }
-        # the Summary's tile: each disk, with its drives (letters) under it in a table, and any drive not on one of them
+        # the Summary's tile: each disk, with its drives (letters, and their format: NTFS, FAT32, exFAT, ...) under it in a table, and any drive not on one of them
         # last (eg. a Storage Spaces or RAID volume); as lines of text when the disks couldn't be read
         if ($diskHeads.Count) {
             $tileVols = @($volRows | Where-Object { [string]$_.DriveType -in @('Fixed', 'Removable') })
@@ -1454,21 +1454,21 @@ Add-Section 'hardware' 'Hardware' {
                 param($v)
                 # (the drive this Windows runs from gets a Windows badge)
                 $pct = if ($v.Size) { ' ({0:N0}%)' -f ([double]$v.SizeRemaining / [double]$v.Size * 100) } else { '' }
-                '<tr><td class="drv">' + (Enc ([string]$v.DriveLetter + ':')) + $(if (([string]$v.DriveLetter + ':') -eq $env:SystemDrive) { ' ' + (Format-Cell (Badge 'Windows' 'info')) }) + '</td><td>' + (Enc $v.FileSystemLabel) + '</td><td>' + (Enc (Format-Bytes $v.Size)) +
+                '<tr><td class="drv">' + (Enc ([string]$v.DriveLetter + ':')) + $(if (([string]$v.DriveLetter + ':') -eq $env:SystemDrive) { ' ' + (Format-Cell (Badge 'Windows' 'info')) }) + '</td><td>' + (Enc $v.FileSystemLabel) + '</td><td>' + (Enc $(if ($v.FileSystem) { $v.FileSystem } else { 'RAW' })) + '</td><td>' + (Enc (Format-Bytes $v.Size)) +
                 '</td><td>' + (Enc (Format-Bytes $v.SizeRemaining)) + $pct + '</td><td>' + (Enc (Format-Bytes ([double]$v.Size - [double]$v.SizeRemaining))) + '</td></tr>'
             }
-            $t = '<table class="mini"><thead><tr><th>Drive</th><th>Label</th><th>Size</th><th>Free</th><th>Used</th></tr></thead><tbody>'
+            $t = '<table class="mini"><thead><tr><th>Drive</th><th>Label</th><th>Format</th><th>Size</th><th>Free</th><th>Used</th></tr></thead><tbody>'
             $placed = @{}
             foreach ($id in $diskHeads.Keys) {
-                $t += '<tr class="disk"><td colspan="5">' + (Enc $diskHeads[$id]) + '</td></tr>'
+                $t += '<tr class="disk"><td colspan="6">' + (Enc $diskHeads[$id]) + '</td></tr>'
                 $letters = @($pt | Where-Object { [string]$_.DiskNumber -eq $id -and $_.DriveLetter -and [int][char]$_.DriveLetter -gt 64 } | ForEach-Object { [string]$_.DriveLetter })
                 $mine = @($tileVols | Where-Object { $letters -contains [string]$_.DriveLetter })
                 foreach ($v in $mine) { $t += & $volRow $v; $placed[[string]$v.DriveLetter] = $true }
-                if (-not $mine.Count) { $t += '<tr><td class="drv muted" colspan="5">No drive letters</td></tr>' }
+                if (-not $mine.Count) { $t += '<tr><td class="drv muted" colspan="6">No drive letters</td></tr>' }
             }
             $rest = @($tileVols | Where-Object { -not $placed[[string]$_.DriveLetter] })
             if ($rest.Count) {
-                $t += '<tr class="disk"><td colspan="5">Other drives</td></tr>'
+                $t += '<tr class="disk"><td colspan="6">Other drives</td></tr>'
                 foreach ($v in $rest) { $t += & $volRow $v }
             }
             $sum['Storage'] = Raw ($t + '</tbody></table>')
