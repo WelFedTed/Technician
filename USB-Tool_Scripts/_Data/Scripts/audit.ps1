@@ -478,6 +478,20 @@ function Get-FirstLine([string]$Text, [int]$Max = 220) {
     return $line
 }
 
+# an SSD's life left (100% less its wear), as @{ Text; Kind } for a badge, or $null when there's none to show: hard
+# drives don't report wear, and reading it needs admin
+function Get-LifeLeft($Disk, $Counter) {
+    $isSsd = [string]$Disk.MediaType -eq 'SSD'
+    if ($Counter -and $null -ne $Counter.Wear -and ($isSsd -or $Counter.Wear -gt 0)) {
+        $left = [math]::Max(0, 100 - [int]$Counter.Wear)
+        $kind = if ($left -le 10) { 'bad' } elseif ($left -le 30) { 'warn' } else { 'ok' }
+        return @{ Text = "$left%"; Kind = $kind }
+    }
+    if (-not $isSsd) { return $null }
+    if (-not $script:isAdmin) { return @{ Text = 'needs admin'; Kind = '' } }
+    return @{ Text = 'not reported'; Kind = '' }
+}
+
 function Get-Html {
     # (light colours by default; dark ones when Windows is set to dark, or when picked with the Theme button, which is
     #  remembered in the browser. Printing always uses the light ones)
@@ -500,6 +514,12 @@ h4{margin:12px 0 4px;font-size:14px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 13px}
 .tile .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .tile .v{font-size:14px;font-weight:600;margin-top:2px;word-break:break-word}
+.tiles{grid-auto-flow:dense} .tile.wide{grid-column:1/-1}
+table.mini{font-size:13px;margin-top:2px;width:auto;min-width:60%}
+table.mini th{text-align:left;color:var(--muted);font-weight:normal;font-size:11px;padding:2px 18px 2px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+table.mini td{font-weight:normal;padding:2px 18px 2px 0;vertical-align:top;white-space:nowrap}
+table.mini tr.disk td{font-weight:600;padding-top:8px;white-space:normal}
+table.mini td.drv{padding-left:16px}
 ul.att{list-style:none;padding:0;margin:0}
 ul.att li{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--info);border-radius:6px;padding:7px 12px;margin:6px 0}
 ul.att li.bad{border-left-color:var(--bad)} ul.att li.warn{border-left-color:var(--warnline)}
@@ -554,7 +574,8 @@ showTheme();
     foreach ($key in $script:sum.Keys) {
         $cell = Format-Cell $script:sum[$key]
         if ($cell -eq '') { continue }
-        [void]$sb.Append('<div class="tile"><div class="k">' + (Enc $key) + '</div><div class="v">' + $cell + '</div></div>')
+        $tileClass = if ($cell -like '*<table*') { 'tile wide' } else { 'tile' }
+        [void]$sb.Append('<div class="' + $tileClass + '"><div class="k">' + (Enc $key) + '</div><div class="v">' + $cell + '</div></div>')
     }
     [void]$sb.Append('</div>')
 
@@ -657,7 +678,8 @@ $friendlyModel = Get-RealValue $csp.Version
 # (Lenovo's model is a machine type, eg. 20XW00A4UK; its name, eg. ThinkPad X1 Carbon Gen 9, is the product's version)
 $modelText = if ($maker -match 'LENOVO' -and $friendlyModel -and $friendlyModel -ne $model) { '{0} ({1})' -f $friendlyModel, $model } else { $model }
 $boardText = (@((Get-RealValue $bb.Manufacturer), (Get-RealValue $bb.Product)) | Where-Object { $_ }) -join ' '
-if (-not $model -and $boardText) { $modelText = 'Custom build (motherboard: ' + $boardText + ')' }
+if (-not $model -and $boardText) { $modelText = 'Custom build' }
+$boardFull = (@((Get-RealValue $bb.Manufacturer), (Get-RealValue $bb.Product), (Get-RealValue $bb.Version)) | Where-Object { $_ }) -join ' '
 $serial = Get-RealValue $bios.SerialNumber
 if (-not $serial) { $serial = Get-RealValue $csp.IdentifyingNumber }
 $isVm = ($model -match 'Virtual|VMware|KVM|QEMU|VirtualBox|HVM domU|Parallels') -or ($maker -match 'QEMU|Xen|innotek|VMware|Parallels')
@@ -693,10 +715,11 @@ $bitlocker = Get-BitLockerInfo
 $hasBattery = @(Get-Cim Win32_Battery).Count -gt 0
 
 $script:sum = [ordered]@{}
-foreach ($k in @('Computer', 'Make and model', 'Serial number', 'Type', 'Windows', 'Activation', 'Processor', 'Memory', 'Storage', 'Graphics', 'BIOS', 'Security', 'Network', 'Joined to', 'Signed in', 'Last started', 'Windows installed')) { $script:sum[$k] = $null }
+foreach ($k in @('Computer', 'Make and model', 'Motherboard', 'Serial number', 'Type', 'Windows', 'Activation', 'Processor', 'Memory', 'Storage', 'Graphics', 'BIOS', 'Security', 'Network', 'Joined to', 'Signed in', 'Last started', 'Windows installed')) { $script:sum[$k] = $null }
 $sum = $script:sum
 $sum['Computer'] = $env:COMPUTERNAME
 $sum['Make and model'] = (@($maker, $modelText) | Where-Object { $_ }) -join ' '
+$sum['Motherboard'] = $boardFull
 $sum['Serial number'] = $serial
 $sum['Type'] = $typeText
 $sum['Windows'] = '{0} {1} (build {2}, {3})' -f $osName, $displayVersion, $buildText, $os.OSArchitecture
@@ -721,7 +744,7 @@ Add-Section 'hardware' 'Hardware' {
             'UUID'                   = $csp.UUID
             'Type'                   = $typeText
             'Asset tag'              = Get-RealValue $encl.SMBIOSAssetTag
-            'Motherboard'            = (@((Get-RealValue $bb.Manufacturer), (Get-RealValue $bb.Product), (Get-RealValue $bb.Version)) | Where-Object { $_ }) -join ' '
+            'Motherboard'            = $boardFull
             'Motherboard serial'     = Get-RealValue $bb.SerialNumber
             'BIOS / firmware'        = (@((Get-RealValue $bios.Manufacturer), (Get-RealValue $bios.SMBIOSBIOSVersion)) | Where-Object { $_ }) -join ' '
             'BIOS date'              = Format-Date $bios.ReleaseDate
@@ -795,11 +818,15 @@ Add-Section 'hardware' 'Hardware' {
         if ($smartFail.Count) { Add-Attention 'bad' ('A disk predicts it will fail soon (SMART). Back up its data now.') 'hardware' }
 
         $diskLines = @()
+        $diskHeads = [ordered]@{}
         $script:diskNames = @{}
         foreach ($p in $pd) {
             $script:diskNames[[string]$p.DeviceId] = $p.FriendlyName
             $kind = (@($p.MediaType, $p.BusType) | Where-Object { $_ -and $_ -ne 'Unspecified' }) -join ' '
-            $diskLines += '{0}: {1} {2}, {3}' -f $p.FriendlyName, (Format-Bytes $p.Size), $kind, $p.HealthStatus
+            $life = Get-LifeLeft $p $rel[[string]$p.DeviceId]
+            $lifeText = if (-not $life) { '' } elseif ($life.Kind) { ', ' + $life.Text + ' life left' } else { ', life left ' + $life.Text }
+            $diskLines += '{0}: {1} {2}, {3}{4}' -f $p.FriendlyName, (Format-Bytes $p.Size), $kind, $p.HealthStatus, $lifeText
+            $diskHeads[[string]$p.DeviceId] = 'Disk {0}: {1}, {2} {3}, {4}{5}' -f $p.DeviceId, $p.FriendlyName, (Format-Bytes $p.Size), $kind, $p.HealthStatus, $lifeText
             if ($p.HealthStatus -and $p.HealthStatus -ne 'Healthy') { Add-Attention 'bad' ('Disk {0} ({1}) reports its health as {2}.' -f $p.DeviceId, $p.FriendlyName, $p.HealthStatus) 'hardware' }
             $r = $rel[[string]$p.DeviceId]
             if ($r -and $r.Wear -ge 90) { Add-Attention 'bad' ('Disk {0} ({1}) is {2}% worn out.' -f $p.DeviceId, $p.FriendlyName, $r.Wear) 'hardware' }
@@ -812,11 +839,11 @@ Add-Section 'hardware' 'Hardware' {
                 'Kind'           = { (@($_.MediaType, $_.BusType) | Where-Object { $_ -and $_ -ne 'Unspecified' }) -join ' ' }
                 'Size'           = { Format-Bytes $_.Size }
                 'Health'         = { $h = [string]$_.HealthStatus; if ($h -eq 'Healthy') { Badge $h 'ok' } elseif ($h) { Badge $h 'bad' } }
+                'Life left'      = { $l = Get-LifeLeft $_ $rel[[string]$_.DeviceId]; if ($l -and $l.Kind) { Badge $l.Text $l.Kind } elseif ($l) { $l.Text } elseif ([string]$_.MediaType -eq 'HDD') { 'n/a (hard drive)' } }
                 'Firmware'       = { $_.FirmwareVersion }
                 'Serial'         = { ([string]$_.SerialNumber).Trim() }
                 'Partition style'= { $n = [int]$_.DeviceId; ($dk | Where-Object { $_.Number -eq $n } | Select-Object -First 1).PartitionStyle }
                 'Windows on it'  = { $n = [int]$_.DeviceId; [bool]($dk | Where-Object { $_.Number -eq $n -and ($_.IsBoot -or $_.IsSystem) }) }
-                'Wear'           = { $r = $rel[[string]$_.DeviceId]; if ($r -and $null -ne $r.Wear) { "$($r.Wear)%" } elseif (-not $script:isAdmin) { 'needs admin' } }
                 'Temperature'    = { $r = $rel[[string]$_.DeviceId]; if ($r -and $r.Temperature) { Raw ("$($r.Temperature) &deg;C") } }
                 'Power-on hours' = { $r = $rel[[string]$_.DeviceId]; if ($r) { $r.PowerOnHours } }
                 'Read errors'    = { $r = $rel[[string]$_.DeviceId]; if ($r) { $r.ReadErrorsUncorrected } }
@@ -835,7 +862,7 @@ Add-Section 'hardware' 'Hardware' {
             $letter = [string]$v.DriveLetter + ':'
             $freePct = if ($v.Size) { [double]$v.SizeRemaining / [double]$v.Size * 100 } else { 100 }
             if ([string]$v.DriveType -eq 'Fixed') {
-                $volLines += '{0} {1} free of {2}' -f $letter, (Format-Bytes $v.SizeRemaining), (Format-Bytes $v.Size)
+                $volLines += '{0} {1} free of {2}, {3} used' -f $letter, (Format-Bytes $v.SizeRemaining), (Format-Bytes $v.Size), (Format-Bytes ([double]$v.Size - [double]$v.SizeRemaining))
                 $free = [double]$v.SizeRemaining
                 $isSystem = $letter -eq $env:SystemDrive
                 $what = if ($isSystem) { "$letter (where Windows is)" } else { $letter }
@@ -844,7 +871,35 @@ Add-Section 'hardware' 'Hardware' {
                 elseif ($free -lt 15GB -or ($freePct -lt 10 -and $free -lt 50GB)) { Add-Attention 'warn' ('{0} is getting full: {1} free ({2:N0}%).' -f $what, (Format-Bytes $free), $freePct) 'hardware' }
             }
         }
-        $sum['Storage'] = (@($diskLines) + @($volLines)) -join "`n"
+        # the Summary's tile: each disk, with its drives (letters) under it in a table, and any drive not on one of them
+        # last (eg. a Storage Spaces or RAID volume); as lines of text when the disks couldn't be read
+        if ($diskHeads.Count) {
+            $tileVols = @($volRows | Where-Object { [string]$_.DriveType -in @('Fixed', 'Removable') })
+            $volRow = {
+                param($v)
+                # (the drive this Windows runs from gets a Windows badge)
+                $pct = if ($v.Size) { ' ({0:N0}%)' -f ([double]$v.SizeRemaining / [double]$v.Size * 100) } else { '' }
+                '<tr><td class="drv">' + (Enc ([string]$v.DriveLetter + ':')) + $(if (([string]$v.DriveLetter + ':') -eq $env:SystemDrive) { ' ' + (Format-Cell (Badge 'Windows' 'info')) }) + '</td><td>' + (Enc $v.FileSystemLabel) + '</td><td>' + (Enc (Format-Bytes $v.Size)) +
+                '</td><td>' + (Enc (Format-Bytes $v.SizeRemaining)) + $pct + '</td><td>' + (Enc (Format-Bytes ([double]$v.Size - [double]$v.SizeRemaining))) + '</td></tr>'
+            }
+            $t = '<table class="mini"><thead><tr><th>Drive</th><th>Label</th><th>Size</th><th>Free</th><th>Used</th></tr></thead><tbody>'
+            $placed = @{}
+            foreach ($id in $diskHeads.Keys) {
+                $t += '<tr class="disk"><td colspan="5">' + (Enc $diskHeads[$id]) + '</td></tr>'
+                $letters = @($pt | Where-Object { [string]$_.DiskNumber -eq $id -and $_.DriveLetter -and [int][char]$_.DriveLetter -gt 64 } | ForEach-Object { [string]$_.DriveLetter })
+                $mine = @($tileVols | Where-Object { $letters -contains [string]$_.DriveLetter })
+                foreach ($v in $mine) { $t += & $volRow $v; $placed[[string]$v.DriveLetter] = $true }
+                if (-not $mine.Count) { $t += '<tr><td class="drv muted" colspan="5">No drive letters</td></tr>' }
+            }
+            $rest = @($tileVols | Where-Object { -not $placed[[string]$_.DriveLetter] })
+            if ($rest.Count) {
+                $t += '<tr class="disk"><td colspan="5">Other drives</td></tr>'
+                foreach ($v in $rest) { $t += & $volRow $v }
+            }
+            $sum['Storage'] = Raw ($t + '</tbody></table>')
+        } else {
+            $sum['Storage'] = (@($diskLines) + @($volLines)) -join "`n"
+        }
         '<h4>Drives</h4>'
         ConvertTo-Grid $volRows ([ordered]@{
             'Drive'       = { [string]$_.DriveLetter + ':' }
@@ -852,6 +907,7 @@ Add-Section 'hardware' 'Hardware' {
             'File system' = { $_.FileSystem }
             'Type'        = { $_.DriveType }
             'Size'        = { Format-Bytes $_.Size }
+            'Used'        = { Format-Bytes ([double]$_.Size - [double]$_.SizeRemaining) }
             'Free'        = { Format-Bytes $_.SizeRemaining }
             'Free %'      = { if ($_.Size) { '{0:N0}%' -f ([double]$_.SizeRemaining / [double]$_.Size * 100) } }
             'Health'      = { $_.HealthStatus }
