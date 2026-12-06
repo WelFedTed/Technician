@@ -198,6 +198,24 @@ function Format-Duration([timespan]$Span) {
     return '{0} minutes' -f [math]::Floor($Span.TotalMinutes)
 }
 
+# how long ago a date was, in calendar terms: "today", "12 days ago", "4 months ago", "2 years 3 months ago"
+function Format-Age([object]$Value) {
+    try { $d = [datetime]$Value } catch { return '' }
+    $now = Get-Date
+    if ($null -eq $Value -or $d.Year -lt 1980 -or $d -gt $now) { return '' }
+    $months = ($now.Year - $d.Year) * 12 + $now.Month - $d.Month
+    if ($now.Day -lt $d.Day) { $months-- }
+    if ($months -lt 1) {
+        $days = [int][math]::Floor(($now.Date - $d.Date).TotalDays)
+        if ($days -lt 1) { return 'today' }
+        return (Get-Plural $days 'day' 'days') + ' ago'
+    }
+    $parts = @()
+    if ($months -ge 12) { $parts += Get-Plural ([math]::Floor($months / 12)) 'year' 'years' }
+    if ($months % 12) { $parts += Get-Plural ($months % 12) 'month' 'months' }
+    return ($parts -join ' ') + ' ago'
+}
+
 function Format-Seconds([object]$Seconds) {
     if ($null -eq $Seconds) { return '' }
     $s = [int64]$Seconds
@@ -1268,6 +1286,8 @@ $sum['BIOS'] = (@((Get-RealValue $bios.SMBIOSBIOSVersion), $(if ($bios.ReleaseDa
 $sum['Signed in'] = $consoleUser
 if ($lastBoot) { $sum['Last started'] = '{0} ({1} ago)' -f (Format-Date $lastBoot -Time), (Format-Duration $uptime) }
 $sum['Windows installed'] = Format-Date $os.InstallDate
+$installAge = Format-Age $os.InstallDate
+if ($sum['Windows installed'] -and $installAge) { $sum['Windows installed'] += ' (' + $installAge + ')' }
 
 # the people who use this PC: their profile folders (signed-in people first) and where their files are saved
 $script:userProfiles = @(Get-Cim Win32_UserProfile -Filter 'Special = False' | Where-Object { $_.LocalPath -and (Test-PathOrDenied $_.LocalPath) -ne $false } | Sort-Object { -not $_.Loaded }, LocalPath)
