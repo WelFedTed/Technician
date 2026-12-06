@@ -479,16 +479,21 @@ function Get-FirstLine([string]$Text, [int]$Max = 220) {
 }
 
 function Get-Html {
+    # (light colours by default; dark ones when Windows is set to dark, or when picked with the Theme button, which is
+    #  remembered in the browser. Printing always uses the light ones)
+    $dark = '--fg:#e4e7ec;--muted:#9aa3b2;--line:#2e3542;--bg:#12151b;--card:#1b2029;--head:#0b1020;--btn:#26324d;--btnline:#4a5672;--link:#7aa7ff;--th:#232a36;--hover:#212734;--chip:#2a303b;--chipfg:#c9ced6;--pre:#151a22;--inbg:#12151b;--inline:#3a4352;--ok:#6fd49a;--okbg:#173a26;--warn:#f0c062;--warnbg:#3d2f12;--warnline:#e0a030;--bad:#ff8a8f;--badbg:#46181c;--info:#8fb4ff;--infobg:#1b2a4a;color-scheme:dark'
     $css = @'
-:root{--fg:#1d2330;--muted:#6b7280;--line:#e3e6eb;--bg:#f5f6f8;--card:#fff;--ok:#11703a;--okbg:#e3f5ea;--warn:#8a5600;--warnbg:#fff1d6;--bad:#a3111a;--badbg:#fde6e8;--info:#1e4fa8;--infobg:#e6eefc}
+:root{--fg:#1d2330;--muted:#6b7280;--line:#e3e6eb;--bg:#f5f6f8;--card:#fff;--head:#1f2a44;--btn:#2c3a5c;--btnline:#9aa4b8;--link:#2457c5;--th:#eef1f5;--hover:#f8f9fb;--chip:#eceef2;--chipfg:#444;--pre:#f2f3f6;--inbg:#fff;--inline:#c9ced8;--ok:#11703a;--okbg:#e3f5ea;--warn:#8a5600;--warnbg:#fff1d6;--warnline:#d98a00;--bad:#a3111a;--badbg:#fde6e8;--info:#1e4fa8;--infobg:#e6eefc;color-scheme:light}
+@media screen and (prefers-color-scheme:dark){:root:not([data-theme=light]){@DARK@}}
+@media screen{:root[data-theme=dark]{@DARK@}}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg)}
-header{background:#1f2a44;color:#fff;padding:18px 28px}
+header{background:var(--head);color:#fff;padding:18px 28px}
 header h1{margin:0;font-size:24px}
 header .sub{opacity:.85;font-size:13px;margin-top:4px}
 main{max-width:1240px;margin:0 auto;padding:16px 28px 60px}
 .tools{margin:6px 0 0}
-.tools button{font:inherit;font-size:12px;padding:3px 10px;margin-right:6px;border:1px solid #9aa4b8;border-radius:5px;background:#2c3a5c;color:#fff;cursor:pointer}
+.tools button{font:inherit;font-size:12px;padding:3px 10px;margin-right:6px;border:1px solid var(--btnline);border-radius:5px;background:var(--btn);color:#fff;cursor:pointer}
 h2{font-size:19px;margin:30px 0 8px;padding-bottom:4px;border-bottom:2px solid var(--line)}
 h4{margin:12px 0 4px;font-size:14px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
@@ -497,11 +502,11 @@ h4{margin:12px 0 4px;font-size:14px}
 .tile .v{font-size:14px;font-weight:600;margin-top:2px;word-break:break-word}
 ul.att{list-style:none;padding:0;margin:0}
 ul.att li{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--info);border-radius:6px;padding:7px 12px;margin:6px 0}
-ul.att li.bad{border-left-color:var(--bad)} ul.att li.warn{border-left-color:#d98a00}
+ul.att li.bad{border-left-color:var(--bad)} ul.att li.warn{border-left-color:var(--warnline)}
 ul.att li a{font-size:12px;margin-left:8px}
 nav.toc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 14px;margin-top:18px}
 nav.toc a{margin-right:14px;white-space:nowrap}
-a{color:#2457c5;text-decoration:none} a:hover{text-decoration:underline}
+a{color:var(--link);text-decoration:none} a:hover{text-decoration:underline}
 details.part{background:var(--card);border:1px solid var(--line);border-radius:8px;margin:8px 0}
 details.part>summary{cursor:pointer;padding:8px 14px;font-weight:600}
 details.part .body{padding:0 14px 12px;overflow-x:auto}
@@ -510,30 +515,39 @@ table.kv th{width:260px;text-align:left;color:var(--muted);font-weight:normal;ve
 table.kv td{padding:3px 0;vertical-align:top;word-break:break-word}
 table.grid{font-size:13px}
 table.grid th,table.grid td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-table.grid th{background:#eef1f5;position:sticky;top:0;white-space:nowrap}
-table.grid tr:hover td{background:#f8f9fb}
+table.grid th{background:var(--th);position:sticky;top:0;white-space:nowrap}
+table.grid tr:hover td{background:var(--hover)}
 .scroll{overflow-x:auto}
-.b{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;font-weight:600;background:#eceef2;color:#444}
+.b{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;font-weight:600;background:var(--chip);color:var(--chipfg)}
 .b.ok{background:var(--okbg);color:var(--ok)} .b.warn{background:var(--warnbg);color:var(--warn)} .b.bad{background:var(--badbg);color:var(--bad)} .b.info{background:var(--infobg);color:var(--info)}
-pre{background:#f2f3f6;padding:10px;border-radius:6px;overflow-x:auto;font-size:12px;margin:6px 0}
-input.filter{margin:4px 0 8px;padding:5px 9px;width:300px;max-width:100%;border:1px solid #c9ced8;border-radius:6px;font:inherit}
+pre{background:var(--pre);padding:10px;border-radius:6px;overflow-x:auto;font-size:12px;margin:6px 0}
+input.filter{margin:4px 0 8px;padding:5px 9px;width:300px;max-width:100%;border:1px solid var(--inline);border-radius:6px;font:inherit;color:var(--fg);background:var(--inbg)}
 .muted{color:var(--muted)} .err{color:var(--bad)}
 footer{margin-top:40px;color:var(--muted);font-size:12px}
 @media print{body{background:#fff}header{background:#fff;color:#000;padding:0 0 8px}.tools,input.filter,nav.toc{display:none}details.part{border:none}table.grid th{position:static}}
+'@ -creplace '@DARK@', $dark
+    # (in the head, so a theme picked before shows at once rather than after a flash of the other one)
+    $themeJs = @'
+try{var t=localStorage.getItem('auditTheme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}
 '@
     $js = @'
 document.querySelectorAll('input.filter').forEach(function(box){box.addEventListener('input',function(){var q=box.value.toLowerCase();var rows=box.nextElementSibling.querySelectorAll('tbody tr');for(var i=0;i<rows.length;i++){rows[i].style.display=rows[i].textContent.toLowerCase().indexOf(q)>-1?'':'none';}});});
 function setAll(open){document.querySelectorAll('details').forEach(function(d){d.open=open;});}
 window.addEventListener('beforeprint',function(){setAll(true);});
+var themes=['auto','light','dark'];
+function getTheme(){return document.documentElement.getAttribute('data-theme')||'auto';}
+function showTheme(){var b=document.getElementById('theme');if(b){b.textContent='Theme: '+getTheme();b.title=getTheme()==='auto'?'Follows the Windows light or dark setting. Click to change':'Click to change';}}
+function nextTheme(){var t=themes[(themes.indexOf(getTheme())+1)%themes.length];if(t==='auto'){document.documentElement.removeAttribute('data-theme');}else{document.documentElement.setAttribute('data-theme',t);}try{if(t==='auto'){localStorage.removeItem('auditTheme');}else{localStorage.setItem('auditTheme',t);}}catch(e){}showTheme();}
+showTheme();
 '@
     $sb = New-Object System.Text.StringBuilder
     $title = 'PC audit: ' + $env:COMPUTERNAME
     [void]$sb.Append('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">')
-    [void]$sb.Append('<title>' + (Enc $title) + '</title><style>' + $css + '</style></head><body>')
+    [void]$sb.Append('<title>' + (Enc $title) + '</title><style>' + $css + '</style><script>' + $themeJs + '</script></head><body>')
     $adminText = if ($script:isAdmin) { 'as administrator' } else { 'without administrator rights (some details need them)' }
     $sub = (@($script:sum['Make and model'], ('audited ' + $script:started.ToString('yyyy-MM-dd HH:mm') + ' by ' + $script:auditor + ', ' + $adminText)) | Where-Object { $_ } | ForEach-Object { Enc $_ }) -join ' &middot; '
     [void]$sb.Append('<header><h1>' + (Enc $env:COMPUTERNAME) + '</h1><div class="sub">' + $sub + '</div>')
-    [void]$sb.Append('<div class="tools"><button onclick="setAll(true)">Expand all</button><button onclick="setAll(false)">Collapse all</button><button onclick="window.print()">Print</button></div></header><main>')
+    [void]$sb.Append('<div class="tools"><button onclick="setAll(true)">Expand all</button><button onclick="setAll(false)">Collapse all</button><button onclick="window.print()">Print</button><button id="theme" onclick="nextTheme()">Theme: auto</button></div></header><main>')
 
     # summary
     [void]$sb.Append('<h2 id="summary">Summary</h2><div class="tiles">')
