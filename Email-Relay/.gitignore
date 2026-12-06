@@ -1,0 +1,3 @@
+# Wrangler's working files (they name your Cloudflare account), and any installed packages
+.wrangler/
+node_modules/

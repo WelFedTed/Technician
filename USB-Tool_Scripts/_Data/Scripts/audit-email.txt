@@ -3,3 +3,4 @@
 # Put it on the first line that doesn't start with #, eg.
 #   https://audit-email-relay.example.workers.dev
 # It isn't secret: the passcode is typed each time and isn't kept here.
+https://audit-email-relay.welfedted.workers.dev

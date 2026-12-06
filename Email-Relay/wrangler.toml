@@ -4,13 +4,17 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 
 [vars]
-# who the email is from: an address at a domain you've verified in Resend
-FROM_ADDRESS = "PC Audit <audit@example.com>"
+# the mail server: GMX (gmx.com accounts; gmx.net and gmx.de ones use mail.gmx.net). It must use TLS from the start
+SMTP_HOST = "mail.gmx.com"
+SMTP_PORT = "465"
+# the name the emails are from (the address is the mail account's)
+FROM_NAME = "PC Audit"
 # optional: where replies go
 # REPLY_TO = "you@example.com"
 # optional: the only addresses or domains it sends to (comma-separated); leave it out to allow any
 # ALLOWED_TO = "you@example.com, example.org"
 
-# The secrets aren't kept here. Set them with:
-#   npx wrangler secret put RESEND_API_KEY
+# The mail account and the passcode aren't kept here (this file is in a public repo). Set them with:
+#   npx wrangler secret put SMTP_USER
+#   npx wrangler secret put SMTP_PASS
 #   npx wrangler secret put RELAY_PASSCODE
