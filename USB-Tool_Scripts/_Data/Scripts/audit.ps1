@@ -301,8 +301,78 @@ function Add-Action([string]$Level, [string]$Title, [string]$Text, [string]$Sect
     [void]$script:actions.Add([pscustomobject]@{ Level = $Level; Title = $Title; Text = $Text; Section = $Section })
 }
 
+# ================================================================================================
+# Progress: each step's name, with a spinner and the part being read after it while it works
+# ================================================================================================
+
+# (a background thread draws the spinner, as a part can take a while without coming back, eg. the event logs; it
+#  only writes to the console. When the output goes to a file or another program, the steps are plain lines)
+$script:spin = $null
+
+function Start-Step([string]$Title) {
+    Stop-Step
+    $text = '  ' + $Title + '...'
+    $useSpinner = $false
+    try { $useSpinner = -not [Console]::IsOutputRedirected -and [Console]::BufferWidth -gt 0 } catch { }
+    if (-not $useSpinner) { Write-Host $text; return }
+    Write-Host $text -NoNewline
+    try {
+        if (-not $script:spinRunspace) {
+            $script:spinRunspace = [runspacefactory]::CreateRunspace()
+            $script:spinRunspace.Open()
+        }
+        $state = [hashtable]::Synchronized(@{ Stop = $false; X = [Console]::CursorLeft; Y = [Console]::CursorTop; Part = '' })
+        $ps = [powershell]::Create()
+        $ps.Runspace = $script:spinRunspace
+        [void]$ps.AddScript({
+            param($s)
+            $frames = '|', '/', '-', '\'
+            $i = 0
+            $last = 0
+            while (-not $s.Stop) {
+                $text = ' ' + $frames[$i % 4] + ' ' + $s.Part
+                # (kept to the line, and written over the last one)
+                try {
+                    $room = [Console]::BufferWidth - $s.X - 1
+                    if ($text.Length -gt $room) { $text = $text.Substring(0, [math]::Max(0, $room)) }
+                    [Console]::SetCursorPosition($s.X, $s.Y)
+                    [Console]::Write($text.PadRight($last))
+                    $last = $text.Length
+                } catch { }
+                $i++
+                [Threading.Thread]::Sleep(120)
+            }
+            try { [Console]::SetCursorPosition($s.X, $s.Y); [Console]::Write(''.PadRight($last)); [Console]::SetCursorPosition($s.X, $s.Y) } catch { }
+        }).AddArgument($state)
+        try { [Console]::CursorVisible = $false } catch { }
+        $script:spin = @{ PS = $ps; Handle = $ps.BeginInvoke(); State = $state; Started = Get-Date }
+    } catch {
+        $script:spin = $null
+        Write-Host ''
+    }
+}
+
+# the step's done: the spinner goes, and how long it took is shown
+function Stop-Step {
+    if (-not $script:spin) { return }
+    $sp = $script:spin
+    $script:spin = $null
+    $sp.State.Stop = $true
+    try { [void]$sp.PS.EndInvoke($sp.Handle) } catch { }
+    $sp.PS.Dispose()
+    try { [Console]::CursorVisible = $true } catch { }
+    Write-Host (' done ({0:N0}s)' -f ((Get-Date) - $sp.Started).TotalSeconds)
+}
+
+# the end of the audit (or Ctrl+C): the spinner's thread is closed
+function Close-Steps {
+    Stop-Step
+    if ($script:spinRunspace) { try { $script:spinRunspace.Dispose() } catch { }; $script:spinRunspace = $null }
+}
+
 # one collapsible part of a section; an error reading it shows in its place, so the rest of the report is kept
 function New-Part([string]$Title, [scriptblock]$Body, [switch]$Closed, [switch]$NeedsAdmin) {
+    if ($script:spin) { $script:spin.State.Part = $Title }
     if ($NeedsAdmin -and -not $script:isAdmin) {
         $inner = '<p class="muted">Needs admin: run the audit as administrator to see this.</p>'
     } else {
@@ -315,9 +385,10 @@ function New-Part([string]$Title, [scriptblock]$Body, [switch]$Closed, [switch]$
 }
 
 function Add-Section([string]$Id, [string]$Title, [scriptblock]$Parts) {
-    Write-Host ('  ' + $Title + '...')
+    Start-Step $Title
     try { $html = (@(& $Parts) | Where-Object { $_ }) -join "`n" }
     catch { $html = '<p class="err">Couldn''t be read: ' + (Enc $_.Exception.Message) + '</p>' }
+    finally { Stop-Step }
     [void]$script:sections.Add([pscustomobject]@{ Id = $Id; Title = $Title; Html = $html })
 }
 
@@ -1217,7 +1288,7 @@ try {
 # The basics, used by several sections
 # ================================================================================================
 
-Write-Host '  Basics...'
+Start-Step 'Basics'
 $cs = @(Get-Cim Win32_ComputerSystem)[0]
 $csp = @(Get-Cim Win32_ComputerSystemProduct)[0]
 $bios = @(Get-Cim Win32_BIOS)[0]
@@ -2497,16 +2568,22 @@ Add-Section 'problems' 'Recent problems (last 30 days)' {
 # The report
 # ================================================================================================
 
-Write-Host '  Writing the report...'
+Start-Step 'Writing the report'
 $html = Get-Html
+# (before saving, as that can print a message)
+Close-Steps
 $path = Save-Report $html $outDir $fileName $desktop
 if ($Job) { Write-Host ('Report: ' + $path) } else { Complete-Audit $path }
 exit 0
 
 } catch {
+    Close-Steps
     Write-Host ''
     Write-Host ('The audit stopped with an error: ' + $_.Exception.Message)
     Write-Host ('  at line ' + $_.InvocationInfo.ScriptLineNumber + ': ' + ([string]$_.InvocationInfo.Line).Trim())
     if ($Job) { Write-Host 'Press Enter to close this window.'; [void](Read-Host) }
     exit 1
+} finally {
+    # (eg. after Ctrl+C)
+    Close-Steps
 }
