@@ -105,9 +105,10 @@ function Complete-Audit([string]$Report) {
 # Reading things
 # ================================================================================================
 
-# a CIM / WMI class's instances, or none when it can't be read
+# a CIM / WMI class's instances, or none when it can't be read (or WMI takes over 2 minutes, when Windows keeps to
+# that limit: it doesn't always, so the calls known to hang go through Invoke-Limited, below)
 function Get-Cim([string]$Class, [string]$Namespace = 'root\cimv2', [string]$Filter) {
-    $p = @{ ClassName = $Class; Namespace = $Namespace; ErrorAction = 'Stop' }
+    $p = @{ ClassName = $Class; Namespace = $Namespace; ErrorAction = 'Stop'; OperationTimeoutSec = 120 }
     if ($Filter) { $p.Filter = $Filter }
     try { return @(Get-CimInstance @p) } catch { return @() }
 }
@@ -115,6 +116,36 @@ function Get-Cim([string]$Class, [string]$Namespace = 'root\cimv2', [string]$Fil
 function Get-RegValue([string]$Path, [string]$Name) {
     try { return (Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction Stop).$Name } catch { return $null }
 }
+
+# Some things the audit asks Windows can hang when the service behind them is stuck: restore points (Volume Shadow
+# Copy), disks (the storage service, or a failing disk), Microsoft Defender and Windows Update. Those calls go
+# through this: it runs one on its own thread and waits up to $Seconds for it. When it takes longer, it's left
+# behind (it ends when the audit does) and this throws a TimeoutException; Needs attention says what was skipped,
+# and later calls with the same $Key are skipped straight away (eg. once the disks don't answer, they're not asked
+# again). $Script runs on its own, without this script's functions and variables: pass what it needs in $Arguments.
+# $Module: the module whose objects it returns, loaded here too, so they read as they would here (eg. Storage's
+# disks: their media type as SSD, not 4)
+$script:late = @{}
+function Invoke-Limited([string]$Key, [string]$What, [int]$Seconds, [string]$Hint, [string]$Section, [scriptblock]$Script, [object[]]$Arguments = @(), [string]$Module) {
+    if ($script:late.ContainsKey($Key)) { throw (New-Object TimeoutException $script:late[$Key]) }
+    if ($Module) { try { Import-Module $Module -ErrorAction Stop } catch { } }
+    $rs = [runspacefactory]::CreateRunspace()
+    $rs.Open()
+    $ps = [powershell]::Create()
+    $ps.Runspace = $rs
+    [void]$ps.AddScript([string]$Script)
+    foreach ($a in $Arguments) { [void]$ps.AddArgument($a) }
+    $handle = $ps.BeginInvoke()
+    if (-not $handle.AsyncWaitHandle.WaitOne([timespan]::FromSeconds($Seconds))) {
+        $msg = '{0}: Windows didn''t answer within {1} seconds, so this was skipped' -f $What, $Seconds
+        $script:late[$Key] = $msg
+        Add-Attention 'warn' ($msg + '. ' + $Hint) $Section
+        throw (New-Object TimeoutException $msg)
+    }
+    try { $out = $ps.EndInvoke($handle) } finally { $ps.Dispose(); $rs.Dispose() }
+    return $out
+}
+$storageHint = 'A disk may be failing, or Windows'' storage service is stuck (restarting the PC usually fixes that).'
 
 # a program's output as lines (errors it prints are ignored)
 function Invoke-Native([string]$Exe, [string[]]$Arguments) {
@@ -670,7 +701,12 @@ function Get-Win11Check {
     if (-not $ram) { $ram = [double]$cs.TotalPhysicalMemory }
     $checks['Memory: 4 GB or more'] = @{ Result = $(if ($ram -ge 3.5GB) { 'ok' } else { 'bad' }); Short = 'less than 4 GB of memory'; Text = Format-Bytes $ram }
     $diskSize = $null
-    try { $diskSize = [double](Get-Partition -DriveLetter ($env:SystemDrive.TrimEnd(':')) -ErrorAction Stop | Get-Disk -ErrorAction Stop).Size } catch { }
+    try {
+        $diskSize = [double](Invoke-Limited -Key 'storage' -What 'Disks and drives' -Seconds 60 -Hint $storageHint -Section 'hardware' -Module 'Storage' -Arguments @($env:SystemDrive.TrimEnd(':')) -Script {
+            param($Letter)
+            (Get-Partition -DriveLetter $Letter -ErrorAction Stop | Get-Disk -ErrorAction Stop).Size
+        })
+    } catch { }
     if (-not $diskSize) { $diskSize = [double](@(Get-Cim Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'")[0].Size) }
     $checks['Storage: 64 GB or more'] = @{ Result = $(if (-not $diskSize) { 'unknown' } elseif ($diskSize -ge 60GB) { 'ok' } else { 'bad' }); Short = 'disk smaller than 64 GB'; Text = $(if ($diskSize) { 'The disk Windows is on is ' + (Format-Bytes $diskSize) } else { 'Unknown' }) }
     # (the TPM's version: from the TPM itself with admin, else from the name Device Manager shows)
@@ -1507,13 +1543,21 @@ Add-Section -Summary 'hardware' 'Hardware' {
 
     New-Part -Summary 'Storage' {
         $pd = @(); $dk = @(); $pt = @(); $vl = @()
-        try { $pd = @(Get-PhysicalDisk -ErrorAction Stop | Sort-Object { [int]$_.DeviceId }) } catch { }
-        try { $dk = @(Get-Disk -ErrorAction Stop) } catch { }
-        try { $pt = @(Get-Partition -ErrorAction Stop) } catch { }
-        try { $vl = @(Get-Volume -ErrorAction Stop) } catch { }
-        # (wear, temperature and errors need admin)
         $rel = @{}
-        if ($script:isAdmin) { foreach ($p in $pd) { try { $rel[[string]$p.DeviceId] = $p | Get-StorageReliabilityCounter -ErrorAction Stop } catch { } } }
+        try {
+            $st = Invoke-Limited -Key 'storage' -What 'Disks and drives' -Seconds 60 -Hint $storageHint -Section 'hardware' -Module 'Storage' -Arguments @([bool]$script:isAdmin) -Script {
+                param($Admin)
+                $r = [pscustomobject]@{ Pd = @(); Dk = @(); Pt = @(); Vl = @(); Rel = @{} }
+                try { $r.Pd = @(Get-PhysicalDisk -ErrorAction Stop | Sort-Object { [int]$_.DeviceId }) } catch { }
+                try { $r.Dk = @(Get-Disk -ErrorAction Stop) } catch { }
+                try { $r.Pt = @(Get-Partition -ErrorAction Stop) } catch { }
+                try { $r.Vl = @(Get-Volume -ErrorAction Stop) } catch { }
+                # (wear, temperature and errors need admin)
+                if ($Admin) { foreach ($p in $r.Pd) { try { $r.Rel[[string]$p.DeviceId] = $p | Get-StorageReliabilityCounter -ErrorAction Stop } catch { } } }
+                $r
+            }
+            $pd = @($st.Pd); $dk = @($st.Dk); $pt = @($st.Pt); $vl = @($st.Vl); $rel = $st.Rel
+        } catch [TimeoutException] { '<p class="err">' + (Enc $_.Exception.Message) + '.</p>' }
         $smartFail = @(Get-Cim MSStorageDriver_FailurePredictStatus 'root\wmi' | Where-Object { $_.PredictFailure })
         if ($smartFail.Count) { Add-Attention 'bad' ('A disk predicts it will fail soon (SMART). Back up its data now.') 'hardware' }
 
@@ -1816,7 +1860,9 @@ Add-Section -Summary 'windows' 'Windows' {
 
     New-Part 'Windows Update' {
         $hist = @()
-        try { $hist = @(Get-UpdateHistory) } catch { }
+        try {
+            $hist = @(Invoke-Limited -Key 'update' -What 'Windows Update history' -Seconds 60 -Section 'windows' -Hint 'The Windows Update service may be busy (eg. installing updates) or stuck.' -Script ${function:Get-UpdateHistory})
+        } catch [TimeoutException] { '<p class="err">' + (Enc $_.Exception.Message) + '.</p>' } catch { }
         $script:updateHistory = $hist
         $hotfixes = @(Get-Hotfixes)
         $script:hotfixes = $hotfixes
@@ -1933,7 +1979,9 @@ Add-Section -Summary 'security' 'Security' {
 
     New-Part 'Microsoft Defender' {
         $mp = $null
-        try { $mp = Get-MpComputerStatus -ErrorAction Stop } catch { }
+        try {
+            $mp = Invoke-Limited -Key 'defender' -What 'Microsoft Defender''s status' -Seconds 30 -Section 'security' -Hint 'Defender may be busy (eg. scanning) or stuck.' -Script { Get-MpComputerStatus -ErrorAction Stop }
+        } catch [TimeoutException] { return '<p class="err">' + (Enc $_.Exception.Message) + '.</p>' } catch { }
         if (-not $mp) { return '<p class="muted">Microsoft Defender''s status couldn''t be read (it may be replaced by another antivirus).</p>' }
         if ($mp.AMRunningMode -eq 'Normal' -and $mp.AntivirusSignatureLastUpdated -and $mp.AntivirusSignatureLastUpdated -lt (Get-Date).AddDays(-7)) {
             Add-Attention 'warn' ('Microsoft Defender''s definitions are {0} days old.' -f [math]::Floor(((Get-Date) - $mp.AntivirusSignatureLastUpdated).TotalDays)) 'security'
@@ -2477,7 +2525,9 @@ Add-Section 'settings' 'Settings' {
     New-Part 'System Restore' {
         $off = Get-RegValue 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore' 'DisableSR'
         $points = @()
-        try { $points = @(Get-ComputerRestorePoint -ErrorAction Stop) } catch { }
+        try {
+            $points = @(Invoke-Limited -Key 'restore' -What 'Restore points' -Seconds 30 -Section 'settings' -Hint 'The Volume Shadow Copy service may be stuck (restarting the PC usually fixes it).' -Script { Get-ComputerRestorePoint -ErrorAction Stop })
+        } catch [TimeoutException] { return '<p class="err">' + (Enc $_.Exception.Message) + '.</p>' } catch { }
         if ($off -eq 1) { '<p>' + (Enc 'System Restore is turned off by policy.') + '</p>' }
         $grid = ConvertTo-Grid @($points | Sort-Object SequenceNumber -Descending) ([ordered]@{ 'Made' = { Format-Date ([Management.ManagementDateTimeConverter]::ToDateTime($_.CreationTime)) -Time }; 'Description' = 'Description' })
         if ($grid) { $grid } else { '<p class="muted">No restore points (System Restore may be off for drive C:).</p>' }
