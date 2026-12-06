@@ -6,3 +6,4 @@
 # and this repo is public, so anyone who finds it can send mail through the relay):
 #   passcode=the relay's passcode
 https://audit-email-relay.welfedted.workers.dev
+passcode=Uncivil-Marvelous-Veto-Cause-Kissable-Diameter-Obnoxious-Effective-Snipping-Bagged-Refueling-Ashy-Mango-Dazzler-Flavored-Frequency-Headroom-Palpable3-Legroom-Oppressor
