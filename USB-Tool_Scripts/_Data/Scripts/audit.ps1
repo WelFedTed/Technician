@@ -924,6 +924,7 @@ header .mail button{font:inherit;font-size:13px;font-weight:600;padding:6px 14px
 #maildlg::backdrop{background:rgba(0,0,0,.45)}
 #maildlg h3{margin:0 0 10px;font-size:17px}
 #maildlg label{display:block;font-weight:600;margin:8px 0}
+#maildlg label[hidden]{display:none}
 #maildlg input{display:block;width:100%;margin-top:3px;font:inherit;font-weight:400;padding:6px 8px;border:1px solid var(--inline);border-radius:5px;background:var(--inbg);color:var(--fg)}
 #maildlg .btns{text-align:right;margin-top:12px}
 #maildlg .btns button{font:inherit;padding:5px 16px;margin-left:8px;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--fg);cursor:pointer}
@@ -1093,8 +1094,9 @@ function cmpShow(oldHtml){
 }
 document.getElementById('cmpfile').addEventListener('change',function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){try{cmpShow(String(rd.result));}catch(e){alert('Couldn\'t compare the reports: '+e.message);}};rd.readAsText(f);this.value='';});
 // email the report: the button asks who to send it to, the subject and the relay's passcode, then posts it to your
-// email relay (Email-Relay in the Technician repo), which sends a summary with this report attached. The passcode
-// isn't kept: it's cleared when it's sent or the box is closed
+// email relay (Email-Relay in the Technician repo), which sends a summary with this report attached. When the passcode
+// is saved in audit-email.txt, the report has it and the box doesn't ask (but the copy it attaches leaves it out). A typed
+// passcode// isn't kept: it's cleared when it's sent or the box is closed
 // (innerText keeps line breaks, but also the capitals some labels are shown in, so labels use their plain text)
 function mailText(el,plain){return ((plain?el.textContent:el.innerText)||el.textContent||'').replace(/[ \t\u00a0]+/g,' ').replace(/\s*\n\s*/g,'; ').trim();}
 function mailInfo(){
@@ -1121,15 +1123,17 @@ function mailSummary(){
  return lines.join('\r\n');
 }
 // the report to attach: this page as it is, with the email box closed and empty, and less a comparison and the theme
-// picked here (typed values aren't part of the page's HTML, so the passcode never is)
+// picked here. The passcode isn't in it: a typed one isn't part of the page's HTML, and a saved one is taken out (so
+// whoever gets the email would have to type it)
 function mailHtml(){
  var d=document.documentElement.cloneNode(true);
  d.removeAttribute('data-theme');
- var g=d.querySelector('#maildlg');if(g){g.removeAttribute('open');var st=g.querySelector('#mailstatus');if(st){st.textContent='';st.className='mailstatus';}}
+ var g=d.querySelector('#maildlg');if(g){g.removeAttribute('open');g.removeAttribute('data-passcode');var st=g.querySelector('#mailstatus');if(st){st.textContent='';st.className='mailstatus';}var pr=g.querySelector('#mailpass');if(pr){pr.hidden=false;var pi=pr.querySelector('input');if(pi)pi.required=true;}}
  var c=d.querySelector('#compare');if(c)c.innerHTML='';
  return '<!DOCTYPE html>\n'+d.outerHTML;
 }
 function mailB64(s){var b=new TextEncoder().encode(s),out='';for(var i=0;i<b.length;i+=32768)out+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(out);}
+function mailSaved(){return document.getElementById('maildlg').getAttribute('data-passcode')||'';}
 function mailStatus(text,cls){var st=document.getElementById('mailstatus');st.textContent=text;st.className='mailstatus'+(cls?' '+cls:'');}
 function mailReport(){
  var g=document.getElementById('maildlg'),f=document.getElementById('mailform').elements,relay=g.getAttribute('data-relay')||'';
@@ -1137,14 +1141,14 @@ function mailReport(){
  if(relay)mailStatus('','');else mailStatus('Email isn\'t set up: put the address of your email relay in audit-email.txt, next to the audit script, then run the audit again.','err');
  document.getElementById('mailsend').disabled=!relay;
  g.showModal();
- (f.to.value?f.passcode:f.to).focus();
+ (!f.to.value?f.to:(mailSaved()?f.subject:f.passcode)).focus();
 }
 function mailSend(ev){
  ev.preventDefault();
  var g=document.getElementById('maildlg'),f=document.getElementById('mailform').elements,btn=document.getElementById('mailsend'),relay=g.getAttribute('data-relay')||'';
- var to=f.to.value.trim(),subject=f.subject.value.trim(),pass=f.passcode.value;
+ var to=f.to.value.trim(),subject=f.subject.value.trim(),pass=f.passcode.value||mailSaved();
  if(!relay)return;
- if(!to||!subject||!pass){mailStatus('Fill in the address, the subject and the passcode.','err');return;}
+ if(!to||!subject||!pass){mailStatus(mailSaved()?'Fill in the address and the subject.':'Fill in the address, the subject and the passcode.','err');return;}
  var info=mailInfo(),body;
  try{body=JSON.stringify({to:to,subject:subject,passcode:pass,text:mailSummary(),filename:info.file,report:mailB64(mailHtml())});}
  catch(e){mailStatus('Couldn\'t get the report ready to send: '+e.message,'err');return;}
@@ -1154,7 +1158,8 @@ function mailSend(ev){
   .then(function(j){
    btn.disabled=false;
    if(j&&j.ok){f.passcode.value='';mailStatus(j.message||'Sent.','ok');}
-   else{mailStatus((j&&j.message)||'It wasn\'t sent.','err');if(/passcode/i.test((j&&j.message)||'')){f.passcode.select();}}
+   // (a wrong saved passcode: the box asks for it instead)
+   else{mailStatus((j&&j.message)||'It wasn\'t sent.','err');if(/passcode/i.test((j&&j.message)||'')){var pr=document.getElementById('mailpass');pr.hidden=false;f.passcode.required=true;f.passcode.select();f.passcode.focus();}}
   })
   .catch(function(){btn.disabled=false;mailStatus('Couldn\'t reach the email relay. Is this PC online?','err');});
 }
@@ -1216,17 +1221,25 @@ document.getElementById('maildlg').addEventListener('close',function(){document.
     $took = [math]::Round(((Get-Date) - $script:started).TotalSeconds)
     [void]$sb.Append('<footer>Made by the USB tool''s audit.ps1 ' + $auditVersion + ' on ' + $script:started.ToString('yyyy-MM-dd HH:mm') + ' (' + $took + ' seconds). It only read the PC: nothing was changed. Left out on purpose: Wi-Fi passwords, BitLocker recovery keys and the full Windows product key.</footer>')
     # the Email report box; where it sends is the address of your email relay (see Email-Relay\README.md in the
-    # repo), from audit-email.txt next to this script: its first line that isn't blank or a # comment
+    # repo), from audit-email.txt next to this script: its first line that isn't blank or a # comment. A line
+    # "passcode=..." there saves the relay's passcode, so the box doesn't ask for it
     $mailRelay = ''
+    $mailPass = ''
     $relayFile = Join-Path $PSScriptRoot 'audit-email.txt'
     if (Test-Path -LiteralPath $relayFile) {
-        $mailRelay = [string](@(Get-Content -LiteralPath $relayFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }) | Select-Object -First 1)
+        $lines = @(Get-Content -LiteralPath $relayFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+        $mailRelay = [string](@($lines | Where-Object { $_ -notmatch '^passcode\s*[=:]' }) | Select-Object -First 1)
         if ($mailRelay -notmatch '^https://[^\s"<>]+$') { $mailRelay = '' }
+        $passLine = @($lines | Where-Object { $_ -match '^passcode\s*[=:]' }) | Select-Object -First 1
+        if ($passLine) { $mailPass = ([string]$passLine -replace '^passcode\s*[=:]\s*', '') }
     }
-    [void]$sb.Append('</main><dialog id="maildlg" data-relay="' + (Enc $mailRelay) + '"><form id="mailform" onsubmit="mailSend(event)" autocomplete="off"><h3>Email this report</h3>')
+    $passAttr = if ($mailPass) { ' data-passcode="' + (Enc $mailPass) + '"' } else { '' }
+    [void]$sb.Append('</main><dialog id="maildlg" data-relay="' + (Enc $mailRelay) + '"' + $passAttr + '><form id="mailform" onsubmit="mailSend(event)" autocomplete="off"><h3>Email this report</h3>')
     [void]$sb.Append('<label>To<input type="email" name="to" required placeholder="name@example.com"></label>')
     [void]$sb.Append('<label>Subject<input type="text" name="subject" required maxlength="200"></label>')
-    [void]$sb.Append('<label>Passcode<input type="password" name="passcode" required autocomplete="off"></label>')
+    # (with a saved passcode, the passcode row is hidden; it shows if that passcode is turned down)
+    if ($mailPass) { [void]$sb.Append('<label id="mailpass" hidden>Passcode<input type="password" name="passcode" autocomplete="off"></label>') }
+    else { [void]$sb.Append('<label id="mailpass">Passcode<input type="password" name="passcode" required autocomplete="off"></label>') }
     [void]$sb.Append('<div id="mailstatus" class="mailstatus" role="status"></div><div class="btns"><button type="button" onclick="document.getElementById(''maildlg'').close()">Close</button><button type="submit" id="mailsend">Send</button></div></form></dialog>')
     [void]$sb.Append('<script>' + $js + '</script></body></html>')
     return $sb.ToString()

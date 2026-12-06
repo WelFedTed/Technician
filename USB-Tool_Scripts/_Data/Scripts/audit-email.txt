@@ -2,5 +2,7 @@
 # (the Email-Relay Worker in the Technician repo; see Email-Relay\README.md there).
 # Put it on the first line that doesn't start with #, eg.
 #   https://audit-email-relay.example.workers.dev
-# It isn't secret: the passcode is typed each time and isn't kept here.
+# To skip typing the relay's passcode, add a line like this (the reports then carry it,
+# and this repo is public, so anyone who finds it can send mail through the relay):
+#   passcode=the relay's passcode
 https://audit-email-relay.welfedted.workers.dev
