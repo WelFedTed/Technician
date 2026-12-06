@@ -276,6 +276,12 @@ function Add-Attention([string]$Level, [string]$Text, [string]$Section) {
     [void]$script:attention.Add([pscustomobject]@{ Level = $Level; Text = $Text; Section = $Section })
 }
 
+# something to do, shown at the very top of the report (eg. the free Windows 11 upgrade): go (green), bad, warn or info
+$script:actions = New-Object System.Collections.ArrayList
+function Add-Action([string]$Level, [string]$Title, [string]$Text, [string]$Section) {
+    [void]$script:actions.Add([pscustomobject]@{ Level = $Level; Title = $Title; Text = $Text; Section = $Section })
+}
+
 # one collapsible part of a section; an error reading it shows in its place, so the rest of the report is kept
 function New-Part([string]$Title, [scriptblock]$Body, [switch]$Closed, [switch]$NeedsAdmin) {
     if ($NeedsAdmin -and -not $script:isAdmin) {
@@ -478,6 +484,319 @@ function Get-FirstLine([string]$Text, [int]$Max = 220) {
     return $line
 }
 
+# ---- Windows 11 upgrade check, and Windows 10 Extended Security Updates ----
+
+# whether Windows 11 supports this processor, from its name: Intel Core 8th generation or newer, AMD Ryzen 2000
+# (Zen+) or newer, Qualcomm Snapdragon; @{ Result = ok | bad | unknown; Text }. Microsoft's list has more (some
+# Pentium, Celeron, Xeon and Athlon models), so those are 'unknown' here; Windows' own check, when it has run, is
+# used before this
+function Test-Win11Cpu([string]$Name) {
+    $n = $Name -replace '\s+', ' '
+    if ($n -match 'Intel') {
+        if ($n -match 'Core\(TM\) Ultra|Core Ultra|Core\(TM\) [3579] \d{3}') { return @{ Result = 'ok'; Text = 'Intel Core Ultra or Core 3/5/7 (supported)' } }
+        if ($n -match 'Core\(TM\)2|Core 2 ') { return @{ Result = 'bad'; Text = 'Intel Core 2 (too old)' } }
+        if ($n -match 'Core\(TM\) i[3579] CPU +[A-Z]?\d{3}\b') { return @{ Result = 'bad'; Text = 'Intel Core, generation 1 (Windows 11 needs the 8th generation or newer)' } }
+        if ($n -match 'Core\(TM\) ?i[3579]-? ?(\d{3,5})') {
+            $num = $Matches[1]
+            $gen = if ($num.Length -eq 3) { 1 } elseif ($num.Length -eq 5 -or $num[0] -eq '1') { [int]$num.Substring(0, 2) } else { [int][string]$num[0] }
+            if ($gen -ge 8 -or $n -match '7820HQ') { return @{ Result = 'ok'; Text = "Intel Core, generation $gen (supported)" } }
+            return @{ Result = 'bad'; Text = "Intel Core, generation $gen (Windows 11 needs the 8th generation or newer)" }
+        }
+        if ($n -match 'Pentium\(R\) (4|D|Dual)|Atom|Celeron\(R\) (CPU|M|D) ') { return @{ Result = 'bad'; Text = 'An older Intel Pentium, Celeron or Atom' } }
+        return @{ Result = 'unknown'; Text = 'An Intel Pentium, Celeron, Xeon or other model: check Microsoft''s list' }
+    }
+    if ($n -match 'AMD') {
+        if ($n -match 'Ryzen (AI|Z\d)') { return @{ Result = 'ok'; Text = 'AMD Ryzen AI / Z (supported)' } }
+        if ($n -match 'Ryzen (Threadripper )?(PRO )?(\d )?(PRO )?(\d)\d\d\d(\w*)') {
+            $series = [int]$Matches[5]
+            $suffix = $Matches[6]
+            if ($series -ge 3) { return @{ Result = 'ok'; Text = "AMD Ryzen $($series)000 series (supported)" } }
+            if ($series -eq 2 -and $suffix -notmatch '^(G|GE|U|H)$') { return @{ Result = 'ok'; Text = 'AMD Ryzen 2000 series (supported)' } }
+            return @{ Result = 'bad'; Text = "AMD Ryzen $($series)000 series, first generation (Windows 11 needs Zen+ or newer)" }
+        }
+        if ($n -match '\bFX[-(]|\bA\d+-|Phenom|Athlon( II| 64)|Opteron|Sempron|Turion') { return @{ Result = 'bad'; Text = 'An older AMD processor' } }
+        return @{ Result = 'unknown'; Text = 'An AMD Athlon, EPYC or other model: check Microsoft''s list' }
+    }
+    if ($n -match 'Snapdragon|Qualcomm') { return @{ Result = 'ok'; Text = 'Qualcomm Snapdragon (most are supported)' } }
+    return @{ Result = 'unknown'; Text = 'Check Microsoft''s list of supported processors' }
+}
+
+# Windows' own Windows 11 check (the compatibility appraiser Windows Update runs), for the newest Windows 11 it
+# has checked: @{ Verdict = Yes | Yes, with warnings | No; Reasons; Target; Build; Checked }, or $null if it
+# hasn't run
+function Get-Win11Appraiser {
+    $root = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\TargetVersionUpgradeExperienceIndicators'
+    $best = $null
+    foreach ($k in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {
+        $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
+        if (-not $p -or -not $p.UpgEx) { continue }
+        $build = 0
+        [void][int]::TryParse([string]$p.DestBuildNum, [ref]$build)
+        if ($build -lt 22000) { continue }
+        if (-not $best -or $build -gt $best.Build) { $best = [pscustomobject]@{ Build = $build; Key = $k.PSChildName; P = $p } }
+    }
+    if (-not $best) { return $null }
+    $p = $best.P
+    $verdict = switch ([string]$p.UpgEx) { 'Green' { 'Yes' } 'Yellow' { 'Yes, with warnings' } 'Orange' { 'Yes, with warnings' } 'Red' { 'No' } default { '' } }
+    if (-not $verdict) { return $null }
+    $names = @{ cpufms = 'processor not supported'; cpumodel = 'processor not supported'; cpufamily = 'processor not supported'; cpu = 'processor not supported'
+        cpucores = 'fewer than 2 processor cores'; cpuspeed = 'processor slower than 1 GHz'; tpm = 'no TPM 2.0'; uefisecureboot = 'no Secure Boot'; secureboot = 'no Secure Boot'
+        uefi = 'not UEFI firmware'; memory = 'less than 4 GB of memory'; systemdrivesize = 'disk smaller than 64 GB'; storage = 'disk smaller than 64 GB'
+        systemdrivetoofull = 'not enough free space'; popcnt = 'processor lacks POPCNT'; sse42 = 'processor lacks SSE4.2'; 'sse4.2' = 'processor lacks SSE4.2' }
+    $reasons = @([string]$p.RedReason -split '[\s,;|]+' | Where-Object { $_ -and $_ -ne 'None' } | ForEach-Object { $r = $names[$_.ToLower()]; if ($r) { $r } else { $_ } } | Select-Object -Unique)
+    $checked = $null
+    try { if ($p.Timestamp) { $checked = [DateTime]::FromFileTime([int64]$p.Timestamp) } } catch { }
+    return [pscustomobject]@{ Verdict = $verdict; Reasons = $reasons; Target = $best.Key; Build = $best.Build; Checked = $checked }
+}
+
+# can this Windows 10 PC move to Windows 11: Windows' own check when it has run, and each requirement as read
+# here (Applies is false on Windows 11 and servers)
+function Get-Win11Check {
+    if ($buildNumber -ge 22000 -or [int]$os.ProductType -ne 1) { return [pscustomobject]@{ Applies = $false } }
+    $checks = [ordered]@{}
+    $c = Test-Win11Cpu ([string]$cpus[0].Name)
+    $checks['Processor (on Microsoft''s list)'] = @{ Result = $c.Result; Short = 'processor not supported'; Text = ([string]$cpus[0].Name).Trim() + ': ' + $c.Text }
+    $cores = [int](@($cpus | ForEach-Object { [int]$_.NumberOfCores }) | Measure-Object -Sum).Sum
+    $mhz = [int]$cpus[0].MaxClockSpeed
+    $checks['Processor: 2 or more cores, 1 GHz or faster'] = @{ Result = $(if ($cores -ge 2 -and $mhz -ge 1000) { 'ok' } else { 'bad' }); Short = 'processor too slow'; Text = '{0} cores, {1:N1} GHz' -f $cores, ($mhz / 1000) }
+    $is64 = [string]$os.OSArchitecture -match '64'
+    $checks['64-bit Windows'] = @{ Result = $(if ($is64) { 'ok' } else { 'bad' }); Short = '32-bit Windows'; Text = $(if ($is64) { [string]$os.OSArchitecture } else { 'Windows is 32-bit: Windows 11 needs a clean install of its 64-bit version (if the processor is 64-bit)' }) }
+    $ram = [double](@(Get-Cim Win32_PhysicalMemory | ForEach-Object { [double]$_.Capacity }) | Measure-Object -Sum).Sum
+    if (-not $ram) { $ram = [double]$cs.TotalPhysicalMemory }
+    $checks['Memory: 4 GB or more'] = @{ Result = $(if ($ram -ge 3.5GB) { 'ok' } else { 'bad' }); Short = 'less than 4 GB of memory'; Text = Format-Bytes $ram }
+    $diskSize = $null
+    try { $diskSize = [double](Get-Partition -DriveLetter ($env:SystemDrive.TrimEnd(':')) -ErrorAction Stop | Get-Disk -ErrorAction Stop).Size } catch { }
+    if (-not $diskSize) { $diskSize = [double](@(Get-Cim Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'")[0].Size) }
+    $checks['Storage: 64 GB or more'] = @{ Result = $(if (-not $diskSize) { 'unknown' } elseif ($diskSize -ge 60GB) { 'ok' } else { 'bad' }); Short = 'disk smaller than 64 GB'; Text = $(if ($diskSize) { 'The disk Windows is on is ' + (Format-Bytes $diskSize) } else { 'Unknown' }) }
+    # (the TPM's version: from the TPM itself with admin, else from the name Device Manager shows)
+    $tpmVer = ''
+    if ($script:isAdmin) {
+        $t = @(Get-Cim Win32_Tpm 'root\cimv2\Security\MicrosoftTpm')[0]
+        if ($t) { $tpmVer = ([string]$t.SpecVersion -split ',')[0].Trim() }
+    } else {
+        $d = @(Get-Cim Win32_PnPEntity -Filter "PNPClass='SecurityDevices'" | Where-Object { $_.Name -match 'Trusted Platform' })[0]
+        if ($d -and [string]$d.Name -match '(\d\.\d)') { $tpmVer = $Matches[1] } elseif ($d) { $tpmVer = '?' }
+    }
+    $checks['TPM 2.0'] = @{ Result = $(if ($tpmVer -like '2*') { 'ok' } elseif ($tpmVer -eq '?') { 'unknown' } else { 'bad' }); Short = 'no TPM 2.0'
+        Text = $(if ($tpmVer -and $tpmVer -ne '?') { "TPM $tpmVer" } elseif ($tpmVer) { 'A TPM (its version needs admin)' } else { 'None found (it may be turned off in the BIOS: look for TPM, PTT or fTPM)' }) }
+    $checks['UEFI firmware'] = @{ Result = $(switch ($firmwareType) { 2 { 'ok' } 1 { 'bad' } default { 'unknown' } }); Short = 'legacy BIOS (not UEFI)'
+        Text = $(switch ($firmwareType) { 2 { 'UEFI' } 1 { 'Legacy BIOS: switch it to UEFI (convert the disk to GPT first, with mbr2gpt)' } default { 'Unknown' } }) }
+    $checks['Secure Boot available'] = @{ Result = $(if ($secureBoot -eq 1 -or $secureBoot -eq 0) { 'ok' } elseif ($firmwareType -eq 1) { 'bad' } else { 'unknown' }); Short = 'no Secure Boot'
+        Text = $(if ($secureBoot -eq 1) { 'On' } elseif ($secureBoot -eq 0) { 'Available, but off (it only needs to be available)' } elseif ($firmwareType -eq 1) { 'Not with legacy BIOS' } else { 'Unknown' }) }
+    $bad = @($checks.Keys | Where-Object { $checks[$_].Result -eq 'bad' })
+    $unknown = @($checks.Keys | Where-Object { $checks[$_].Result -eq 'unknown' })
+    $own = if ($bad.Count) { 'No' } elseif ($unknown.Count) { 'Not sure' } else { 'Yes' }
+    $appr = Get-Win11Appraiser
+    if ($appr) {
+        $eligible = $appr.Verdict
+        $reasons = @($appr.Reasons)
+        if ($eligible -eq 'No' -and -not $reasons.Count) { $reasons = @($bad | ForEach-Object { $checks[$_].Short }) }
+    } else {
+        $eligible = $own
+        $reasons = @(@($bad | ForEach-Object { $checks[$_].Short }) + @($unknown | ForEach-Object { $checks[$_].Short + '?' }))
+    }
+    $isEligible = if ($eligible -like 'Yes*') { $true } elseif ($eligible -eq 'No') { $false } else { $null }
+    return [pscustomobject]@{ Applies = $true; Eligible = $eligible; IsEligible = $isEligible; Reasons = $reasons; Checks = $checks; Appraiser = $appr; Own = $own }
+}
+
+# Windows 10's Extended Security Updates: a business licence (a key activated each year), or the consumer
+# programme Windows Update enrols in (its state is kept per user, so every signed-in user is checked)
+function Get-EsuStatus {
+    $years = @{ 'f520e45e-7413-4a34-a497-d2765967d094' = @(1, '2026-10-13'); '1043add5-23b1-4afb-9a0f-64343c8f3f8d' = @(2, '2027-10-12'); '83d49986-add3-41d7-ba33-87c7bfb5c0fb' = @(3, '2028-10-10') }
+    $filter = (@($years.Keys | ForEach-Object { "ID='$_'" }) -join ' OR ')
+    $lic = @(Get-Cim SoftwareLicensingProduct 'root\cimv2' $filter | Where-Object { $_.LicenseStatus -eq 1 } |
+        ForEach-Object { $y = $years[([string]$_.ID).ToLower()]; [pscustomobject]@{ Year = $y[0]; Until = [datetime]$y[1] } } | Sort-Object Year)
+    $business = if ($lic.Count) { $lic[-1] } else { $null }
+    $statusNames = @{ 0 = 'Unknown'; 1 = 'Not eligible'; 2 = 'Eligible, not enrolled'; 3 = 'Enrolled'; 4 = 'Needs re-enrolling'; 5 = 'Enrolled (Microsoft account)'
+        6 = 'Consumer ESU not active'; 7 = 'Moved to business ESU'; 8 = 'Sign in with the main account to enrol'; 9 = 'Sign in with the main account to finish a pre-order'
+        10 = 'Coming soon'; 11 = 'Enrolled (EEA, free)'; 12 = 'Enrolled (EEA, paid)'; 13 = 'Enrolled, but the Microsoft account is inactive'; 14 = 'Needs re-enrolling (the Microsoft account is inactive)' }
+    $resultNames = @{ 2 = 'the consumer programme isn''t active'; 3 = 'not a home PC'; 4 = 'it''s a business PC'; 5 = 'the account isn''t an administrator'; 6 = 'it''s a child account'
+        7 = 'the region is embargoed'; 8 = 'it''s joined to Microsoft Entra ID'; 9 = 'it moved to business ESU'; 11 = 'the ESU feature is turned off'; 12 = 'it has a business ESU key'; 13 = 'the EEA region policy is on' }
+    $enrolledCodes = @(3, 5, 11, 12, 13)
+    $consumer = $null
+    $hives = @($userHive) + @(Get-ChildItem -LiteralPath 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^S-1-(5-21|12-1)-[\d-]+$' } | ForEach-Object { 'Registry::HKEY_USERS\' + $_.PSChildName })
+    foreach ($h in $hives) {
+        $k = "$h\Software\Microsoft\Windows NT\CurrentVersion\Windows\ConsumerESU"
+        $s = Get-RegValue $k 'ESUEligibility'
+        if ($null -eq $s) { continue }
+        $c = [pscustomobject]@{ Status = [int]$s; Result = [int](Get-RegValue $k 'ESUEligibilityResult') }
+        if (-not $consumer -or ($enrolledCodes -contains $c.Status -and $enrolledCodes -notcontains $consumer.Status)) { $consumer = $c }
+    }
+    $isBusiness = [bool]$cs.PartOfDomain -or ($consumer -and @(3, 4, 8, 9, 12) -contains $consumer.Result)
+    $r = [pscustomobject]@{ Enrolled = $false; Until = $null; Text = ''; Action = ''; Business = $business; IsBusiness = $isBusiness
+        ConsumerText = $(if ($consumer) { '{0} (status {1}, result {2}{3})' -f $statusNames[$consumer.Status], $consumer.Status, $consumer.Result, $(if ($resultNames[$consumer.Result]) { ': ' + $resultNames[$consumer.Result] }) } else { 'No record (Windows hasn''t checked this PC for consumer ESU)' }) }
+    if ($business -and $business.Until -gt (Get-Date)) {
+        $r.Enrolled = $true; $r.Until = $business.Until
+        $r.Text = 'Enrolled: business ESU licence (year {0}), until {1}' -f $business.Year, $business.Until.ToString('yyyy-MM-dd')
+    } elseif ($consumer -and $enrolledCodes -contains $consumer.Status) {
+        $r.Enrolled = $true; $r.Until = [datetime]'2027-10-12'
+        $r.Text = 'Enrolled in consumer ESU, until 2027-10-12' + $(if ($consumer.Status -eq 13) { ' (but the Microsoft account used is inactive: sign in to it to keep ESU)' })
+    } elseif ($business) {
+        $r.Text = 'Not enrolled: its business ESU licence (year {0}) ended on {1}' -f $business.Year, $business.Until.ToString('yyyy-MM-dd')
+    } elseif ($consumer -and @(4, 14) -contains $consumer.Status) {
+        $r.Text = 'Not enrolled: it needs re-enrolling'
+    } elseif ($consumer -and $consumer.Status -eq 1) {
+        $r.Text = 'Not enrolled, and not eligible for consumer ESU' + $(if ($resultNames[$consumer.Result]) { ' (' + $resultNames[$consumer.Result] + ')' })
+    } elseif ($consumer -and @(2, 8, 9) -contains $consumer.Status) {
+        $r.Text = 'Not enrolled (Windows says it can be)'
+    } else {
+        $r.Text = 'Not enrolled' + $(if (-not $consumer) { ' (no ESU licence, and Windows hasn''t recorded an ESU check)' } elseif (@(6, 10) -contains $consumer.Status) { ' (consumer ESU isn''t offered on this PC yet: install the latest updates)' })
+    }
+    $first = if ($buildNumber -lt 19045) { 'First update Windows 10 to version 22H2 (ESU only covers 22H2), then ' } else { '' }
+    $how = if ($isBusiness) {
+        'buy a business (commercial) ESU licence through Microsoft volume licensing or a Cloud Solution Provider, and activate its key on this PC (slmgr /ipk, then slmgr /ato with the year''s activation ID). It''s a business PC (domain, Entra ID or managed), so consumer ESU isn''t offered.'
+    } else {
+        'enrol in Settings > Update & Security > Windows Update ("Enroll now", signed in with an administrator''s Microsoft account): free when Windows Backup syncs the PC''s settings, or 1,000 Microsoft Rewards points, or a one-off US$30. It covers security updates until 2027-10-12.'
+    }
+    $r.Action = if ($first) { $first + $how } else { $how.Substring(0, 1).ToUpper() + $how.Substring(1) }
+    return $r
+}
+
+# a link to the maker's warranty check for this serial number (Dell's takes it in the link; HP's and Lenovo's
+# pages ask for it)
+function Get-WarrantyLink([string]$Maker, [string]$Serial) {
+    if (-not $Serial) { return $null }
+    $s = [uri]::EscapeDataString($Serial)
+    if ($Maker -match 'Dell') { return @{ Url = "https://www.dell.com/support/home/en-us/product-support/servicetag/$s/overview"; Text = 'Dell warranty and support for this service tag' } }
+    if ($Maker -match '^HP|Hewlett') { return @{ Url = 'https://support.hp.com/us-en/check-warranty'; Text = 'HP warranty check (enter the serial number)' } }
+    if ($Maker -match 'Lenovo') { return @{ Url = 'https://pcsupport.lenovo.com/us/en/warranty-lookup'; Text = 'Lenovo warranty lookup (enter the serial number)' } }
+    return $null
+}
+
+# ---- People's files, email and browsers ----
+
+# a folder's size, with files kept only in the cloud (OneDrive's online-only files) counted apart, as they take no
+# space here. Stops at the deadline (Partial), skips folders it can't read (Denied) and folder links
+function Measure-Folder([string]$Path, [datetime]$Deadline) {
+    $r = [pscustomobject]@{ Bytes = [double]0; CloudBytes = [double]0; Files = 0; Partial = $false; Denied = $false }
+    $stack = New-Object System.Collections.Stack
+    $stack.Push($Path)
+    # (recall on data access, recall on open, offline)
+    $cloud = 0x400000 -bor 0x40000 -bor 0x1000
+    while ($stack.Count) {
+        if ((Get-Date) -gt $Deadline) { $r.Partial = $true; break }
+        $dir = $stack.Pop()
+        try {
+            foreach ($i in ([IO.DirectoryInfo]$dir).EnumerateFileSystemInfos()) {
+                $attr = [int]$i.Attributes
+                if ($attr -band 0x10) { if (-not ($attr -band 0x400)) { $stack.Push($i.FullName) } }
+                else {
+                    $r.Files++
+                    if ($attr -band $cloud) { $r.CloudBytes += $i.Length } else { $r.Bytes += $i.Length }
+                }
+            }
+        } catch { $r.Denied = $true }
+    }
+    return $r
+}
+
+# where a person's main folders really are (Desktop, Documents, ...: OneDrive often moves them) and their OneDrive
+# accounts, from their registry when they're signed in, else the usual places in their profile folder
+function Get-UserFolders($UserProfile) {
+    $sid = [string]$UserProfile.SID
+    $home_ = [string]$UserProfile.LocalPath
+    $hive = "Registry::HKEY_USERS\$sid"
+    $loaded = Test-Path -LiteralPath $hive
+    $od = @()
+    if ($loaded) {
+        foreach ($a in @(Get-ChildItem -LiteralPath "$hive\Software\Microsoft\OneDrive\Accounts" -ErrorAction SilentlyContinue)) {
+            $f = Get-RegValue $a.PSPath 'UserFolder'
+            if ($f) { $od += [pscustomobject]@{ Name = $a.PSChildName; Folder = [string]$f; Email = Get-RegValue $a.PSPath 'UserEmail'; Business = $a.PSChildName -like 'Business*' } }
+        }
+    }
+    # (the registry's names for them, and their usual folder)
+    $names = [ordered]@{ 'Desktop' = @('Desktop', 'Desktop'); 'Documents' = @('Personal', 'Documents'); 'Downloads' = @('{374DE290-123F-4565-9164-39C4925E467B}', 'Downloads')
+        'Pictures' = @('My Pictures', 'Pictures'); 'Videos' = @('My Video', 'Videos'); 'Music' = @('My Music', 'Music') }
+    $key = if ($loaded) { Get-Item -LiteralPath "$hive\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders" -ErrorAction SilentlyContinue } else { $null }
+    $folders = foreach ($n in $names.Keys) {
+        # (unexpanded, as %USERPROFILE% must be this person's, not whoever runs the audit)
+        $raw = if ($key) { [string]$key.GetValue($names[$n][0], $null, 'DoNotExpandEnvironmentNames') } else { '' }
+        $path = if ($raw) { [Environment]::ExpandEnvironmentVariables(($raw -ireplace '%USERPROFILE%', $home_.Replace('$', '$$'))) } else { Join-Path $home_ $names[$n][1] }
+        $inOd = @($od | Where-Object { $path -eq $_.Folder.TrimEnd('\') -or $path -like ($_.Folder.TrimEnd('\') + '\*') })[0]
+        [pscustomobject]@{ Name = $n; Path = $path; OneDrive = $inOd; Known = [bool]$raw }
+    }
+    return [pscustomobject]@{ Loaded = $loaded; OneDrive = $od; Folders = @($folders) }
+}
+
+# a browser extension's name, which can be a placeholder for its translations (__MSG_appName__)
+function Get-ExtensionName($Manifest, [string]$Dir) {
+    $n = [string]$Manifest.name
+    if ($n -notmatch '^__MSG_(.+)__$') { return $n }
+    $key = $Matches[1]
+    foreach ($loc in @(@([string]$Manifest.default_locale, 'en', 'en_US', 'en_GB') | Where-Object { $_ } | Select-Object -Unique)) {
+        try {
+            $msgs = Get-Content -LiteralPath (Join-Path $Dir "_locales\$loc\messages.json") -Raw -ErrorAction Stop | ConvertFrom-Json
+            $p = @($msgs.PSObject.Properties | Where-Object { $_.Name -eq $key })[0]
+            if ($p -and $p.Value.message) { return [string]$p.Value.message }
+        } catch { }
+    }
+    return $key
+}
+
+# the extensions in a person's browser profiles (Chrome, Edge, Brave, Vivaldi, Chromium, Opera, Firefox)
+function Get-BrowserExtensions($UserProfile) {
+    $acct = Convert-Sid ([string]$UserProfile.SID)
+    $local = Join-Path $UserProfile.LocalPath 'AppData\Local'
+    $roam = Join-Path $UserProfile.LocalPath 'AppData\Roaming'
+    $chromium = [ordered]@{ 'Google Chrome' = "$local\Google\Chrome\User Data"; 'Microsoft Edge' = "$local\Microsoft\Edge\User Data"; 'Brave' = "$local\BraveSoftware\Brave-Browser\User Data"
+        'Vivaldi' = "$local\Vivaldi\User Data"; 'Chromium' = "$local\Chromium\User Data"; 'Opera' = "$roam\Opera Software\Opera Stable"; 'Opera GX' = "$roam\Opera Software\Opera GX Stable" }
+    foreach ($b in $chromium.Keys) {
+        $root = $chromium[$b]
+        if (-not (Test-Path -LiteralPath $root)) { continue }
+        $profileNames = @{}
+        try {
+            $ls = Get-Content -LiteralPath (Join-Path $root 'Local State') -Raw -ErrorAction Stop | ConvertFrom-Json
+            foreach ($pp in @($ls.profile.info_cache.PSObject.Properties)) { $profileNames[$pp.Name] = [string]$pp.Value.name }
+        } catch { }
+        $dirs = if ($b -like 'Opera*') { @(Get-Item -LiteralPath $root) } else { @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Default' -or $_.Name -like 'Profile *' }) }
+        foreach ($d in $dirs) {
+            $shown = if ($profileNames[$d.Name]) { '{0} ({1})' -f $profileNames[$d.Name], $d.Name } else { $d.Name }
+            foreach ($ext in @(Get-ChildItem -LiteralPath (Join-Path $d.FullName 'Extensions') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^[a-p]{32}$' })) {
+                $verDir = @(Get-ChildItem -LiteralPath $ext.FullName -Directory -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1)[0]
+                if (-not $verDir) { continue }
+                try { $m = Get-Content -LiteralPath (Join-Path $verDir.FullName 'manifest.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { continue }
+                [pscustomobject]@{ Account = $acct; Browser = $b; Profile = $shown; Name = (Get-ExtensionName $m $verDir.FullName); Version = [string]$m.version; Id = $ext.Name }
+            }
+        }
+    }
+    foreach ($fp in @(Get-ChildItem -LiteralPath "$roam\Mozilla\Firefox\Profiles" -Directory -ErrorAction SilentlyContinue)) {
+        try { $j = Get-Content -LiteralPath (Join-Path $fp.FullName 'extensions.json') -Raw -ErrorAction Stop | ConvertFrom-Json } catch { continue }
+        foreach ($a in @($j.addons | Where-Object { $_.type -eq 'extension' -and $_.location -eq 'app-profile' })) {
+            [pscustomobject]@{ Account = $acct; Browser = 'Mozilla Firefox'; Profile = $fp.Name; Name = [string]$a.defaultLocale.name + $(if (-not $a.active) { ' (turned off)' }); Version = [string]$a.version; Id = [string]$a.id }
+        }
+    }
+}
+
+# remote-access programs installed, set up as a service or running now (scammers often leave these behind)
+function Get-RemoteAccessTools {
+    $tools = [ordered]@{
+        'AnyDesk' = 'AnyDesk'; 'TeamViewer' = 'TeamViewer'; 'ScreenConnect (ConnectWise Control)' = 'ScreenConnect|ConnectWise Control'; 'UltraViewer' = 'UltraViewer'
+        'RustDesk' = 'RustDesk'; 'Splashtop' = 'Splashtop'; 'LogMeIn' = 'LogMeIn'; 'GoTo Resolve / GoToAssist' = 'GoTo ?Resolve|GoToAssist|GoTo Opener'
+        'Chrome Remote Desktop' = 'Chrome Remote Desktop|remoting_host'; 'Supremo' = 'Supremo'; 'AeroAdmin' = 'AeroAdmin'; 'Ammyy Admin' = 'Ammyy'; 'RemotePC' = 'RemotePC'
+        'Zoho Assist' = 'Zoho ?Assist'; 'BeyondTrust / Bomgar' = 'BeyondTrust|Bomgar'; 'NinjaOne' = 'NinjaRMM|NinjaOne|ncstreamer'; 'Atera' = '\bAtera'
+        'N-able / Take Control' = 'N-able|N-central|Take Control Agent|BASupSrvc|Advanced Monitoring Agent'; 'Kaseya' = 'Kaseya'; 'Datto RMM' = 'Datto RMM|CentraStage|AEMAgent'
+        'Remote Utilities' = 'Remote Utilities|rutserv|rfusclient'; 'DWService' = 'DWService|dwagent'; 'Getscreen.me' = 'Getscreen'; 'Parsec' = '\bParsec'; 'NoMachine' = 'NoMachine'
+        'VNC (TightVNC, UltraVNC, RealVNC, TigerVNC)' = 'TightVNC|UltraVNC|RealVNC|TigerVNC|VNC Server|winvnc|tvnserver'; 'Action1' = '\bAction1\b'; 'SimpleHelp' = 'SimpleHelp'
+        'MeshCentral' = 'MeshAgent|MeshCentral'; 'Tactical RMM' = 'Tactical ?RMM'; 'HopToDesk' = 'HopToDesk'; 'Iperius Remote' = 'Iperius Remote'; 'ISL Online' = 'ISL Online|ISL Light|ISLAlwaysOn'
+        'Dameware' = 'Dameware'; 'Radmin' = '\bRadmin'; 'Pulseway' = 'Pulseway'; 'Syncro' = '\bSyncro'
+    }
+    $svc = @(Get-Cim Win32_Service)
+    $procs = @(Get-Process -ErrorAction SilentlyContinue)
+    foreach ($t in $tools.Keys) {
+        $pat = $tools[$t]
+        $prog = @($script:programs | Where-Object { $_.Name -match $pat })
+        $s = @($svc | Where-Object { $_.DisplayName -match $pat -or $_.Name -match $pat -or [string]$_.PathName -match $pat })
+        $p = @($procs | Where-Object { $_.ProcessName -match $pat -or [string]$_.Path -match $pat })
+        if (-not ($prog.Count -or $s.Count -or $p.Count)) { continue }
+        [pscustomobject]@{
+            Tool      = $t
+            Installed = (@($prog | ForEach-Object { ('{0} {1}' -f $_.Name, $_.Version).Trim() } | Select-Object -Unique) -join "`n")
+            Service   = (@($s | ForEach-Object { '{0} ({1}, starts {2})' -f $_.DisplayName, $_.State, $_.StartMode }) -join "`n")
+            Running   = (@($p | ForEach-Object { if ($_.Path) { $_.Path } else { $_.ProcessName } } | Select-Object -Unique) -join "`n")
+        }
+    }
+}
+
 # an SSD's life left (100% less its wear), as @{ Text; Kind } for a badge, or $null when there's none to show: hard
 # drives don't report wear, and reading it needs admin
 function Get-LifeLeft($Disk, $Counter) {
@@ -544,6 +863,18 @@ pre{background:var(--pre);padding:10px;border-radius:6px;overflow-x:auto;font-si
 input.filter{margin:4px 0 8px;padding:5px 9px;width:300px;max-width:100%;border:1px solid var(--inline);border-radius:6px;font:inherit;color:var(--fg);background:var(--inbg)}
 .muted{color:var(--muted)} .err{color:var(--bad)}
 footer{margin-top:40px;color:var(--muted);font-size:12px}
+.cta .act{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--info);border-radius:8px;padding:10px 14px;margin:8px 0}
+.cta .act.go{border-left-color:var(--ok);background:var(--okbg)} .cta .act.bad{border-left-color:var(--bad);background:var(--badbg)} .cta .act.warn{border-left-color:var(--warnline);background:var(--warnbg)} .cta .act.info{background:var(--infobg)}
+.cta .act .t{font-weight:700;font-size:16px;margin-bottom:3px}
+.cta .act a{margin-left:6px;font-size:12px}
+#compare .cmpbox{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--link);border-radius:8px;padding:10px 14px;margin:16px 0}
+#compare h3{margin:0 0 6px;font-size:17px;display:inline-block}
+#compare .cmpclose{float:right;font:inherit;font-size:12px;padding:2px 10px;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--fg);cursor:pointer}
+#compare h4{margin:10px 0 2px}
+#compare ul{margin:4px 0 8px;padding-left:20px} #compare li{margin:2px 0;word-break:break-word}
+#compare li.add{color:var(--ok)} #compare li.del{color:var(--bad)} #compare li.chg{color:var(--warn)}
+#compare details.cmp>summary{cursor:pointer;font-weight:600;margin-top:6px}
+@media print{#compare .cmpclose{display:none}}
 @media print{body{background:#fff}header{background:#fff;color:#000;padding:0 0 8px}.tools,input.filter,nav.toc{display:none}details.part{border:none}table.grid th{position:static}}
 '@ -creplace '@DARK@', $dark
     # (in the head, so a theme picked before shows at once rather than after a flash of the other one)
@@ -559,6 +890,100 @@ function getTheme(){return document.documentElement.getAttribute('data-theme')||
 function showTheme(){var b=document.getElementById('theme');if(b){b.textContent='Theme: '+getTheme();b.title=getTheme()==='auto'?'Follows the Windows light or dark setting. Click to change':'Click to change';}}
 function nextTheme(){var t=themes[(themes.indexOf(getTheme())+1)%themes.length];if(t==='auto'){document.documentElement.removeAttribute('data-theme');}else{document.documentElement.setAttribute('data-theme',t);}try{if(t==='auto'){localStorage.removeItem('auditTheme');}else{localStorage.setItem('auditTheme',t);}}catch(e){}showTheme();}
 showTheme();
+// compare with an earlier report of this audit: both are read the same way (the page as saved, not as shown), and
+// each part's tables are matched up by their columns, then their rows by the first column
+function pickCompare(){document.getElementById('cmpfile').click();}
+function cmpText(el){return (el.textContent||'').replace(/\s+/g,' ').trim();}
+function cmpDoc(html){var d=new DOMParser().parseFromString(html,'text/html');var c=d.getElementById('compare');if(c)c.innerHTML='';d.querySelectorAll('br').forEach(function(b){b.replaceWith(' / ');});return d;}
+function cmpRead(doc){
+ var r={name:'',when:'',tiles:Object.create(null),att:[],parts:Object.create(null),order:[]};
+ var h=doc.querySelector('header h1');r.name=h?cmpText(h):'';
+ var s=doc.querySelector('header .sub');var m=s?cmpText(s).match(/audited (\d{4}-\d\d-\d\d \d\d:\d\d)/):null;r.when=m?m[1]:'';
+ doc.querySelectorAll('.tile').forEach(function(t){var k=t.querySelector('.k'),v=t.querySelector('.v');if(k&&v)r.tiles[cmpText(k)]=cmpText(v);});
+ doc.querySelectorAll('ul.att li').forEach(function(li){var c=li.cloneNode(true);c.querySelectorAll('a').forEach(function(a){a.remove();});r.att.push(cmpText(c));});
+ var sec='',secTitle='';
+ doc.querySelectorAll('main > h2, main details.part').forEach(function(el){
+  if(el.tagName==='H2'){sec=el.id;secTitle=cmpText(el);return;}
+  if(sec==='problems')return;
+  var sm=el.querySelector('summary');if(!sm)return;
+  var title=cmpText(sm).replace(/\s*\((last )?[\d,]+\)$/,'');
+  if(/^Update history/.test(title))return;
+  var key=secTitle+' > '+title,tables=[];
+  el.querySelectorAll('.body table').forEach(function(tb){
+   var t={heads:[],rows:[]};
+   if(tb.classList.contains('kv')){t.heads=['Item','Value'];tb.querySelectorAll('tr').forEach(function(tr){var th=tr.querySelector('th'),td=tr.querySelector('td');if(th&&td&&!/^(Last started|Running for)$/.test(cmpText(th)))t.rows.push([cmpText(th),cmpText(td)]);});}
+   else{tb.querySelectorAll('thead th').forEach(function(th){t.heads.push(cmpText(th));});tb.querySelectorAll('tbody tr').forEach(function(tr){var row=[];for(var i=0;i<tr.children.length;i++)row.push(cmpText(tr.children[i]));t.rows.push(row);});}
+   tables.push(t);
+  });
+  if(!(key in r.parts))r.order.push(key);
+  r.parts[key]=tables;
+ });
+ return r;
+}
+function cmpRows(oldRows,newRows){
+ var items=[];
+ function keyed(rows){var m=Object.create(null);for(var i=0;i<rows.length;i++){var k=rows[i][0];if(k in m)return null;m[k]=rows[i];}return m;}
+ var om=keyed(oldRows),nm=keyed(newRows);
+ if(om&&nm&&oldRows.length&&newRows.length){
+  newRows.forEach(function(r){var k=r[0];if(!(k in om))items.push({kind:'added',row:r});else if(om[k].join('\u0001')!==r.join('\u0001'))items.push({kind:'changed',row:r,old:om[k]});});
+  oldRows.forEach(function(r){if(!(r[0] in nm))items.push({kind:'removed',row:r});});
+ }else{
+  var cnt=Object.create(null),keep=Object.create(null);
+  oldRows.forEach(function(r){var k=r.join('\u0001');cnt[k]=(cnt[k]||0)+1;keep[k]=r;});
+  newRows.forEach(function(r){var k=r.join('\u0001');if(cnt[k])cnt[k]--;else items.push({kind:'added',row:r});});
+  Object.keys(cnt).forEach(function(k){for(var i=0;i<cnt[k];i++)items.push({kind:'removed',row:keep[k]});});
+ }
+ return items;
+}
+function cmpTables(a,b){
+ var out=[],used=[];
+ b.forEach(function(nt){var sig=nt.heads.join('|'),ot=null;for(var j=0;j<a.length;j++){if(!used[j]&&a[j].heads.join('|')===sig){ot=a[j];used[j]=true;break;}}var it=cmpRows(ot?ot.rows:[],nt.rows);if(it.length)out.push({heads:nt.heads,items:it});});
+ a.forEach(function(ot,j){if(!used[j]){var it=cmpRows(ot.rows,[]);if(it.length)out.push({heads:ot.heads,items:it});}});
+ return out;
+}
+function cmpEl(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function cmpShow(oldHtml){
+ var o=cmpRead(cmpDoc(oldHtml)),n=cmpRead(cmpDoc(document.documentElement.outerHTML));
+ var box=document.getElementById('compare');box.innerHTML='';
+ var w=cmpEl('div','cmpbox');box.appendChild(w);
+ var close=cmpEl('button','cmpclose','Close');close.onclick=function(){box.innerHTML='';};w.appendChild(close);
+ w.appendChild(cmpEl('h3',null,'Changes since the earlier report'+(o.when?' of '+o.when:'')));
+ if(!o.name)w.appendChild(cmpEl('p','err','That file doesn\'t look like a report from this audit.'));
+ else if(o.name!==n.name)w.appendChild(cmpEl('p','err','That report is from '+o.name+', not '+n.name+'.'));
+ var total=0,ul=cmpEl('ul');
+ Object.keys(n.tiles).concat(Object.keys(o.tiles).filter(function(k){return !(k in n.tiles);})).forEach(function(k){
+  if(k==='Last started')return;var a=o.tiles[k],b=n.tiles[k];if(a===b)return;
+  ul.appendChild(cmpEl('li','chg',k+': '+(a||'(none)')+'  \u2192  '+(b||'(none)')));total++;});
+ if(ul.children.length){w.appendChild(cmpEl('h4',null,'Summary'));w.appendChild(ul);}
+ var oa=Object.create(null),na=Object.create(null);o.att.forEach(function(x){oa[x]=1;});n.att.forEach(function(x){na[x]=1;});
+ ul=cmpEl('ul');
+ n.att.forEach(function(x){if(!oa[x]){ul.appendChild(cmpEl('li','del','New: '+x));total++;}});
+ o.att.forEach(function(x){if(!na[x]){ul.appendChild(cmpEl('li','add','Gone: '+x));total++;}});
+ if(ul.children.length){w.appendChild(cmpEl('h4',null,'Needs attention'));w.appendChild(ul);}
+ var first=true;
+ n.order.concat(o.order.filter(function(k){return !(k in n.parts);})).forEach(function(k){
+  var d=cmpTables(o.parts[k]||[],n.parts[k]||[]),count=0;
+  d.forEach(function(t){count+=t.items.length;});
+  if(!count)return;
+  if(first){w.appendChild(cmpEl('h4',null,'Details'));first=false;}
+  total+=count;
+  var det=cmpEl('details','cmp');det.appendChild(cmpEl('summary',null,k+' ('+count+' change'+(count===1?'':'s')+')'));
+  d.forEach(function(t){
+   var l=cmpEl('ul');
+   t.items.slice(0,300).forEach(function(it){
+    if(it.kind==='added')l.appendChild(cmpEl('li','add','Added: '+it.row.join(' \u00b7 ')));
+    else if(it.kind==='removed')l.appendChild(cmpEl('li','del','Removed: '+it.row.join(' \u00b7 ')));
+    else{var ch=[];for(var i=1;i<it.row.length;i++){if(it.row[i]!==it.old[i])ch.push((t.heads[i]||'')+': '+(it.old[i]||'(none)')+' \u2192 '+(it.row[i]||'(none)'));}l.appendChild(cmpEl('li','chg',it.row[0]+': '+ch.join('; ')));}
+   });
+   if(t.items.length>300)l.appendChild(cmpEl('li','muted','... and '+(t.items.length-300)+' more'));
+   det.appendChild(l);
+  });
+  w.appendChild(det);
+ });
+ if(!total)w.appendChild(cmpEl('p',null,'No differences found.'));
+ box.scrollIntoView();
+}
+document.getElementById('cmpfile').addEventListener('change',function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){try{cmpShow(String(rd.result));}catch(e){alert('Couldn\'t compare the reports: '+e.message);}};rd.readAsText(f);this.value='';});
 '@
     $sb = New-Object System.Text.StringBuilder
     $title = 'PC audit: ' + $env:COMPUTERNAME
@@ -567,7 +992,19 @@ showTheme();
     $adminText = if ($script:isAdmin) { 'as administrator' } else { 'without administrator rights (some details need them)' }
     $sub = (@($script:sum['Make and model'], ('audited ' + $script:started.ToString('yyyy-MM-dd HH:mm') + ' by ' + $script:auditor + ', ' + $adminText)) | Where-Object { $_ } | ForEach-Object { Enc $_ }) -join ' &middot; '
     [void]$sb.Append('<header><h1>' + (Enc $env:COMPUTERNAME) + '</h1><div class="sub">' + $sub + '</div>')
-    [void]$sb.Append('<div class="tools"><button onclick="setAll(true)">Expand all</button><button onclick="setAll(false)">Collapse all</button><button onclick="window.print()">Print</button><button id="theme" onclick="nextTheme()">Theme: auto</button></div></header><main>')
+    [void]$sb.Append('<div class="tools"><button onclick="setAll(true)">Expand all</button><button onclick="setAll(false)">Collapse all</button><button onclick="window.print()">Print</button><button id="theme" onclick="nextTheme()">Theme: auto</button><button onclick="pickCompare()">Compare with an earlier report</button><input type="file" id="cmpfile" accept=".html,.htm" hidden></div></header><main>')
+
+    # a comparison with an earlier report goes here, then what to do first (eg. the Windows 11 upgrade)
+    [void]$sb.Append('<div id="compare"></div>')
+    if ($script:actions.Count) {
+        $rankA = @{ bad = 0; warn = 1; go = 2; info = 3 }
+        [void]$sb.Append('<section class="cta"><h2 id="todo">To do</h2>')
+        foreach ($a in @($script:actions | Sort-Object { $rankA[$_.Level] })) {
+            $link = if ($a.Section) { '<a href="#' + $a.Section + '">details</a>' } else { '' }
+            [void]$sb.Append('<div class="act ' + $a.Level + '"><div class="t">' + (Enc $a.Title) + '</div><div>' + (Enc $a.Text) + $link + '</div></div>')
+        }
+        [void]$sb.Append('</section>')
+    }
 
     # summary
     [void]$sb.Append('<h2 id="summary">Summary</h2><div class="tiles">')
@@ -697,6 +1134,8 @@ $lastBoot = $os.LastBootUpTime
 $uptime = if ($lastBoot) { (Get-Date) - $lastBoot } else { $null }
 
 $firmwareType = Get-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control' 'PEFirmwareType'
+# (that's only set in Windows PE; in Windows, the firmware_type variable Windows sets says it)
+if (-not $firmwareType) { $firmwareType = switch ([string]$env:firmware_type) { 'UEFI' { 2 } 'Legacy' { 1 } default { $null } } }
 $firmwareText = switch ($firmwareType) { 1 { 'Legacy BIOS' } 2 { 'UEFI' } default { '' } }
 $secureBoot = Get-RegValue 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State' 'UEFISecureBootEnabled'
 $secureBootText = if ($secureBoot -eq 1) { 'On' } elseif ($secureBoot -eq 0) { 'Off' } elseif ($firmwareType -eq 1) { 'Not available (legacy BIOS)' } else { 'Unknown' }
@@ -715,12 +1154,13 @@ $bitlocker = Get-BitLockerInfo
 $hasBattery = @(Get-Cim Win32_Battery).Count -gt 0
 
 $script:sum = [ordered]@{}
-foreach ($k in @('Computer', 'Make and model', 'Motherboard', 'Serial number', 'Type', 'Windows', 'Activation', 'Processor', 'Memory', 'Storage', 'Graphics', 'BIOS', 'Security', 'Network', 'Joined to', 'Signed in', 'Last started', 'Windows installed')) { $script:sum[$k] = $null }
+foreach ($k in @('Computer', 'Make and model', 'Motherboard', 'Serial number', 'Type', 'Windows', 'Windows 11 upgrade', 'Windows 10 ESU', 'Activation', 'Processor', 'Memory', 'Storage', 'Graphics', 'BIOS', 'Security', 'Network', 'Joined to', 'Signed in', 'Last started', 'Windows installed')) { $script:sum[$k] = $null }
 $sum = $script:sum
 $sum['Computer'] = $env:COMPUTERNAME
 $sum['Make and model'] = (@($maker, $modelText) | Where-Object { $_ }) -join ' '
 $sum['Motherboard'] = $boardFull
-$sum['Serial number'] = $serial
+$warranty = Get-WarrantyLink $maker $serial
+$sum['Serial number'] = if ($warranty) { Raw ((Enc $serial) + ' &middot; <a href="' + (Enc $warranty.Url) + '" target="_blank" rel="noopener">check warranty</a>') } else { $serial }
 $sum['Type'] = $typeText
 $sum['Windows'] = '{0} {1} (build {2}, {3})' -f $osName, $displayVersion, $buildText, $os.OSArchitecture
 $sum['Processor'] = (@($cpus | ForEach-Object { '{0} ({1} cores, {2} threads)' -f ([string]$_.Name).Trim(), $_.NumberOfCores, $_.NumberOfLogicalProcessors }) -join "`n")
@@ -728,6 +1168,36 @@ $sum['BIOS'] = (@((Get-RealValue $bios.SMBIOSBIOSVersion), $(if ($bios.ReleaseDa
 $sum['Signed in'] = $consoleUser
 if ($lastBoot) { $sum['Last started'] = '{0} ({1} ago)' -f (Format-Date $lastBoot -Time), (Format-Duration $uptime) }
 $sum['Windows installed'] = Format-Date $os.InstallDate
+
+# the people who use this PC: their profile folders (signed-in people first) and where their files are saved
+$script:userProfiles = @(Get-Cim Win32_UserProfile -Filter 'Special = False' | Where-Object { $_.LocalPath -and (Test-Path -LiteralPath $_.LocalPath) } | Sort-Object { -not $_.Loaded }, LocalPath)
+$script:userFolders = @{}
+foreach ($pr in $script:userProfiles) { try { $script:userFolders[[string]$pr.SID] = Get-UserFolders $pr } catch { } }
+
+# Windows 10: can it move to Windows 11, and if not, is it getting Extended Security Updates (both go at the top of
+# the report, under To do)
+$w11 = Get-Win11Check
+$esu = $null
+if ($w11.Applies) {
+    $esu = Get-EsuStatus
+    $why = if (@($w11.Reasons).Count) { ' (' + (@($w11.Reasons) -join '; ') + ')' } else { '' }
+    $w11Label = if ($w11.IsEligible -eq $true) { 'Eligible' } elseif ($w11.IsEligible -eq $false) { 'Not eligible' } else { 'Not sure' }
+    $w11Kind = if ($w11.IsEligible -eq $true) { 'ok' } elseif ($w11.IsEligible -eq $false) { 'bad' } else { 'warn' }
+    $sum['Windows 11 upgrade'] = Raw ((Format-Cell (Badge $w11Label $w11Kind)) + $(if ($why) { ' ' + (Enc $why.Trim()) }))
+    $esuKind = if ($esu.Enrolled) { 'ok' } elseif ($w11.IsEligible -eq $true) { 'muted' } else { 'bad' }
+    $sum['Windows 10 ESU'] = Raw ((Format-Cell (Badge $(if ($esu.Enrolled) { 'Enrolled' } else { 'Not enrolled' }) $esuKind)) + ' ' + (Enc ($esu.Text -replace '^(Enrolled|Not enrolled)[:,]?\s*', '')))
+    if ($w11.IsEligible -eq $true) {
+        Add-Action 'go' 'Eligible for the free upgrade to Windows 11' ('This PC meets Windows 11''s requirements' + $(if ($w11.Eligible -like '*warnings*') { ' (Windows found something to check first: see the details)' }) + '. Windows 10 stopped getting support on 2025-10-14: upgrade in Settings > Update & Security > Windows Update, or with Microsoft''s Windows 11 Installation Assistant.' + $(if (-not $esu.Enrolled) { ' (It isn''t enrolled in Windows 10 ESU either, so it''s not getting security updates until it''s upgraded.)' })) 'windows'
+    } elseif ($w11.IsEligible -eq $false) {
+        if ($esu.Enrolled) {
+            Add-Action 'info' 'Not eligible for Windows 11; getting Windows 10 Extended Security Updates' ('This PC can''t run Windows 11' + $why + '. ' + $esu.Text + '. Plan to replace it before then.') 'windows'
+        } else {
+            Add-Action 'bad' 'Not eligible for Windows 11: enrol it in Windows 10 Extended Security Updates (ESU)' ('This PC can''t run Windows 11' + $why + ', and it isn''t getting security updates. ' + $esu.Action) 'windows'
+        }
+    } else {
+        Add-Action 'warn' 'Windows 11 upgrade: check whether this PC can have it' ('The audit couldn''t tell whether this PC meets Windows 11''s requirements' + $why + '. Run Microsoft''s PC Health Check app to be sure.' + $(if (-not $esu.Enrolled) { ' It isn''t enrolled in Windows 10 ESU either: if it can''t have Windows 11, ' + $esu.Action.Substring(0, 1).ToLower() + $esu.Action.Substring(1) })) 'windows'
+    }
+}
 
 # ================================================================================================
 # Hardware
@@ -741,6 +1211,7 @@ Add-Section 'hardware' 'Hardware' {
             'Product family'         = Get-RealValue $cs.SystemFamily
             'SKU / product number'   = Get-RealValue $cs.SystemSKUNumber
             'Serial number'          = $serial
+            'Warranty'               = $(if ($warranty) { Raw ('<a href="' + (Enc $warranty.Url) + '" target="_blank" rel="noopener">' + (Enc $warranty.Text) + '</a>') })
             'UUID'                   = $csp.UUID
             'Type'                   = $typeText
             'Asset tag'              = Get-RealValue $encl.SMBIOSAssetTag
@@ -1022,7 +1493,9 @@ Add-Section 'windows' 'Windows' {
     $support = Get-WindowsSupport $buildNumber ([string]$cv.EditionID) ([int]$os.ProductType)
     $supportText = ''
     if ($support) {
-        if ($support.End -lt (Get-Date)) {
+        if ($support.End -lt (Get-Date) -and $esu -and $esu.Enrolled) {
+            $supportText = Badge ('Out of support since ' + $support.End.ToString('yyyy-MM-dd') + ', but getting Extended Security Updates until ' + $esu.Until.ToString('yyyy-MM-dd')) 'ok'
+        } elseif ($support.End -lt (Get-Date)) {
             $supportText = Badge ('Out of support since ' + $support.End.ToString('yyyy-MM-dd')) 'bad'
             Add-Attention 'bad' ('{0} stopped getting security updates on {1} (unless it''s enrolled in Extended Security Updates). Update to a newer version of Windows.' -f $support.Name, $support.End.ToString('yyyy-MM-dd')) 'windows'
         } elseif ($support.End -lt (Get-Date).AddDays(120)) {
@@ -1050,6 +1523,37 @@ Add-Section 'windows' 'Windows' {
             'Last started'                = Format-Date $lastBoot -Time
             'Running for'                 = $(if ($uptime) { Format-Duration $uptime })
         })
+    }
+
+    if ($w11.Applies) {
+        New-Part 'Windows 11 upgrade check' {
+            $a = $w11.Appraiser
+            ConvertTo-KV ([ordered]@{
+                'Can have Windows 11'  = Badge $w11.Eligible $(if ($w11.IsEligible -eq $true) { 'ok' } elseif ($w11.IsEligible -eq $false) { 'bad' } else { 'warn' })
+                'Why not'              = (@($w11.Reasons) -join "`n")
+                'Windows'' own check'   = $(if ($a) { '{0}, for {1} (build {2}), checked {3}' -f $a.Verdict, $a.Target, $a.Build, (Format-Date $a.Checked -Time) } else { 'Hasn''t run yet (Windows Update runs it), so this is from the requirements below' })
+                'From the requirements'= $w11.Own
+            })
+            '<h4>Requirements</h4>'
+            ConvertTo-Grid @($w11.Checks.Keys | ForEach-Object { [pscustomobject]@{ Need = $_; Result = $w11.Checks[$_].Result; Text = $w11.Checks[$_].Text } }) ([ordered]@{
+                'Requirement' = 'Need'
+                'Result'      = { switch ($_.Result) { 'ok' { Badge 'Meets it' 'ok' } 'bad' { Badge 'Doesn''t' 'bad' } default { Badge 'Not sure' 'warn' } } }
+                'This PC'     = 'Text'
+            })
+            '<p class="muted">Microsoft''s PC Health Check app gives the final answer. Its processor list: learn.microsoft.com/windows-hardware/design/minimum/windows-processor-requirements</p>'
+        }
+
+        New-Part 'Windows 10 Extended Security Updates (ESU)' {
+            ConvertTo-KV ([ordered]@{
+                'Enrolled'                  = Badge $(if ($esu.Enrolled) { 'Yes' } else { 'No' }) $(if ($esu.Enrolled) { 'ok' } elseif ($w11.IsEligible -eq $true) { 'muted' } else { 'bad' })
+                'Status'                    = $esu.Text
+                'Business ESU licence'      = $(if ($esu.Business) { 'Year {0}, until {1}' -f $esu.Business.Year, $esu.Business.Until.ToString('yyyy-MM-dd') } else { 'None' })
+                'Consumer ESU (Windows Update)' = $esu.ConsumerText
+                'Business PC'               = $(if ($esu.IsBusiness) { 'Yes (needs a business ESU licence)' } else { 'No' })
+                'How to enrol'              = $(if (-not $esu.Enrolled) { $esu.Action })
+            })
+            '<p class="muted">ESU gives Windows 10 22H2 security updates only, until 2027-10-12 for home PCs (business licences go year by year, to 2028-10-10). See microsoft.com/windows/extended-security-updates</p>'
+        }
     }
 
     New-Part 'Activation' {
@@ -1141,6 +1645,31 @@ Add-Section 'windows' 'Windows' {
 # ================================================================================================
 # Security
 # ================================================================================================
+
+# the installed programs (for everyone: the 64-bit and 32-bit lists, and each signed-in person's own)
+$programs = @()
+$roots = New-Object System.Collections.ArrayList
+$is64 = [Environment]::Is64BitOperatingSystem
+[void]$roots.Add(@{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'; For = 'All users'; Bits = $(if ($is64) { '64-bit' } else { '32-bit' }) })
+if ($is64) { [void]$roots.Add(@{ Path = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'; For = 'All users'; Bits = '32-bit' }) }
+foreach ($u in @(Get-ChildItem -LiteralPath 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^S-1-(5-21|12-1)-[\d-]+$' })) {
+    [void]$roots.Add(@{ Path = "Registry::HKEY_USERS\$($u.PSChildName)\Software\Microsoft\Windows\CurrentVersion\Uninstall"; For = (Convert-Sid $u.PSChildName); Bits = '' })
+}
+$seen = @{}
+foreach ($r in $roots) {
+    foreach ($k in @(Get-ChildItem -LiteralPath $r.Path -ErrorAction SilentlyContinue)) {
+        $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
+        if (-not $p -or -not $p.DisplayName) { continue }
+        if ($p.SystemComponent -eq 1 -or $p.ParentKeyName -or [string]$p.ReleaseType -match 'Update|Hotfix') { continue }
+        $key = '{0}|{1}|{2}' -f $p.DisplayName, $p.DisplayVersion, $r.For
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        $programs += [pscustomobject]@{ Name = ([string]$p.DisplayName).Trim(); Version = $p.DisplayVersion; Publisher = $p.Publisher
+            Installed = ConvertFrom-RegDate ([string]$p.InstallDate); Size = $(if ($p.EstimatedSize) { Format-Bytes ([double]$p.EstimatedSize * 1KB) }); For = $r.For; Bits = $r.Bits }
+    }
+}
+
+$script:programs = $programs
 
 Add-Section 'security' 'Security' {
     New-Part 'Antivirus and firewall' {
@@ -1252,6 +1781,14 @@ Add-Section 'security' 'Security' {
             'SMB1 (old file sharing)'      = $(if ($smb1) { if ($smb1.InstallState -eq 1) { Badge 'Installed' 'warn' } else { 'Not installed' } })
         })
     }
+
+    New-Part 'Remote-access programs' {
+        $found = @(Get-RemoteAccessTools)
+        if (-not $found.Count) { return '<p><span class="b ok">None found</span> No known remote-access program is installed, set up as a service or running.</p>' }
+        Add-Attention 'warn' ('Remote-access software on this PC: {0}. Check the owner knows about and uses each one: scammers often leave these behind.' -f (@($found | ForEach-Object { $_.Tool + $(if ($_.Running) { ' (running now)' }) }) -join ', ')) 'security'
+        ConvertTo-Grid $found ([ordered]@{ 'Program' = 'Tool'; 'Installed' = 'Installed'; 'Service' = 'Service'; 'Running now' = 'Running' })
+        '<p class="muted">Programs used to control a PC from elsewhere. Ones run from this USB tool show here too while they''re open.</p>'
+    }
 }
 $secParts = @()
 if ($script:secAv) { $secParts += 'Antivirus: ' + $script:secAv } elseif ($script:secAvRead) { $secParts += 'Antivirus: none turned on' }
@@ -1320,6 +1857,37 @@ Add-Section 'users' 'Users and accounts' {
             'Last used'   = { Format-Date $_.LastUseTime -Time }
             'Signed in'   = { [bool]$_.Loaded }
         })
+    }
+
+    New-Part 'Where files are saved (Desktop, Documents, ...)' {
+        $deadline = (Get-Date).AddSeconds(30)
+        $rows = @()
+        $odRows = @()
+        foreach ($pr in $script:userProfiles) {
+            $uf = $script:userFolders[[string]$pr.SID]
+            if (-not $uf) { continue }
+            $acct = Convert-Sid $pr.SID
+            foreach ($o in $uf.OneDrive) { $odRows += [pscustomobject]@{ Account = $acct; Kind = $(if ($o.Business) { 'Work or school' } else { 'Personal' }); Email = $o.Email; Folder = $o.Folder } }
+            foreach ($f in $uf.Folders) {
+                $m = if (Test-Path -LiteralPath $f.Path) { Measure-Folder $f.Path $deadline } else { $null }
+                $rows += [pscustomobject]@{ Account = $acct; Folder = $f.Name; Path = $f.Path; Known = $f.Known; OneDrive = $f.OneDrive; M = $m }
+            }
+        }
+        ConvertTo-Grid $rows ([ordered]@{
+            'Account'           = 'Account'
+            'Folder'            = 'Folder'
+            'Where it is'       = { $_.Path + $(if (-not $_.Known) { ' (the usual place: they aren''t signed in)' }) }
+            'OneDrive'          = { if ($_.OneDrive) { Badge $(if ($_.OneDrive.Business) { 'Backed up (work)' } else { 'Backed up (personal)' }) 'info' } }
+            'Size on this PC'   = { if (-not $_.M) { 'missing' } elseif ($_.M.Denied -and -not $_.M.Files) { 'needs admin' } else { $(if ($_.M.Partial -or $_.M.Denied) { 'at least ' }) + (Format-Bytes $_.M.Bytes) } }
+            'Files'             = { if ($_.M -and $_.M.Files) { '{0:N0}' -f $_.M.Files } }
+            'Only in the cloud' = { if ($_.M -and $_.M.CloudBytes) { Format-Bytes $_.M.CloudBytes } }
+        }) 40
+        if (@($rows | Where-Object { $_.M -and $_.M.Partial }).Count) { '<p class="muted">Counting stopped after 30 seconds, so some sizes are "at least".</p>' }
+        if ($odRows.Count) {
+            '<h4>OneDrive accounts</h4>'
+            ConvertTo-Grid $odRows ([ordered]@{ 'Account' = 'Account'; 'OneDrive' = 'Kind'; 'Signed in as' = 'Email'; 'Folder' = 'Folder' })
+        }
+        '<p class="muted">"Only in the cloud" is OneDrive''s online-only files: they''re in OneDrive, not on this PC. Without admin, only the signed-in person''s folders can be read.</p>'
     }
 }
 
@@ -1417,28 +1985,6 @@ Add-Section 'network' 'Network' {
 # ================================================================================================
 
 Add-Section 'software' 'Software' {
-    $programs = @()
-    $roots = New-Object System.Collections.ArrayList
-    $is64 = [Environment]::Is64BitOperatingSystem
-    [void]$roots.Add(@{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'; For = 'All users'; Bits = $(if ($is64) { '64-bit' } else { '32-bit' }) })
-    if ($is64) { [void]$roots.Add(@{ Path = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'; For = 'All users'; Bits = '32-bit' }) }
-    foreach ($u in @(Get-ChildItem -LiteralPath 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^S-1-(5-21|12-1)-[\d-]+$' })) {
-        [void]$roots.Add(@{ Path = "Registry::HKEY_USERS\$($u.PSChildName)\Software\Microsoft\Windows\CurrentVersion\Uninstall"; For = (Convert-Sid $u.PSChildName); Bits = '' })
-    }
-    $seen = @{}
-    foreach ($r in $roots) {
-        foreach ($k in @(Get-ChildItem -LiteralPath $r.Path -ErrorAction SilentlyContinue)) {
-            $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
-            if (-not $p -or -not $p.DisplayName) { continue }
-            if ($p.SystemComponent -eq 1 -or $p.ParentKeyName -or [string]$p.ReleaseType -match 'Update|Hotfix') { continue }
-            $key = '{0}|{1}|{2}' -f $p.DisplayName, $p.DisplayVersion, $r.For
-            if ($seen.ContainsKey($key)) { continue }
-            $seen[$key] = $true
-            $programs += [pscustomobject]@{ Name = ([string]$p.DisplayName).Trim(); Version = $p.DisplayVersion; Publisher = $p.Publisher
-                Installed = ConvertFrom-RegDate ([string]$p.InstallDate); Size = $(if ($p.EstimatedSize) { Format-Bytes ([double]$p.EstimatedSize * 1KB) }); For = $r.For; Bits = $r.Bits }
-        }
-    }
-
     New-Part ('Installed programs (' + $programs.Count + ')') {
         ConvertTo-Grid @($programs | Sort-Object Name) ([ordered]@{ 'Program' = 'Name'; 'Version' = 'Version'; 'Publisher' = 'Publisher'; 'Installed' = 'Installed'; 'Size' = 'Size'; 'For' = 'For'; 'Bits' = 'Bits' })
     }
@@ -1467,6 +2013,69 @@ Add-Section 'software' 'Software' {
         if ($msiOffice.Count) { ConvertTo-Grid $msiOffice ([ordered]@{ 'Installed as' = 'Name'; 'Version' = 'Version' }) }
     }
 
+    New-Part 'Email (Outlook)' {
+        $classic = Get-RegValue 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE' '(default)'
+        $newOl = $null
+        try { $newOl = @(Get-AppxPackage -Name 'Microsoft.OutlookForWindows' -ErrorAction Stop)[0] } catch { }
+        $profRows = @()
+        $files = @()
+        $seenFiles = @{}
+        foreach ($pr in $script:userProfiles) {
+            $acct = Convert-Sid $pr.SID
+            foreach ($ver in @('16.0', '15.0')) {
+                $base = "Registry::HKEY_USERS\$($pr.SID)\Software\Microsoft\Office\$ver\Outlook"
+                $names = @(Get-ChildItem -LiteralPath "$base\Profiles" -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName })
+                if (-not $names.Count) { continue }
+                $def = Get-RegValue $base 'DefaultProfile'
+                foreach ($n in $names) { $profRows += [pscustomobject]@{ Account = $acct; Profile = $n; Default = ($n -eq $def); Version = $(if ($ver -eq '16.0') { 'Outlook 2016 or newer' } else { 'Outlook 2013' }) } }
+            }
+            $uf = $script:userFolders[[string]$pr.SID]
+            $docs = if ($uf) { @($uf.Folders | Where-Object { $_.Name -eq 'Documents' })[0].Path } else { '' }
+            $desk = if ($uf) { @($uf.Folders | Where-Object { $_.Name -eq 'Desktop' })[0].Path } else { '' }
+            if (-not $docs) { $docs = Join-Path $pr.LocalPath 'Documents' }
+            if (-not $desk) { $desk = Join-Path $pr.LocalPath 'Desktop' }
+            $places = @(
+                @{ Path = (Join-Path $pr.LocalPath 'AppData\Local\Microsoft\Outlook'); Deep = $true }
+                @{ Path = (Join-Path $pr.LocalPath 'AppData\Roaming\Microsoft\Outlook'); Deep = $false }
+                @{ Path = (Join-Path $docs 'Outlook Files'); Deep = $true }
+                @{ Path = (Join-Path $pr.LocalPath 'Documents\Outlook Files'); Deep = $true }
+                @{ Path = $docs; Deep = $false }
+                @{ Path = $desk; Deep = $false }
+            )
+            foreach ($pl in $places) {
+                if (-not (Test-Path -LiteralPath $pl.Path)) { continue }
+                $found = if ($pl.Deep) { @(Get-ChildItem -LiteralPath $pl.Path -File -Recurse -Depth 2 -Force -ErrorAction SilentlyContinue) } else { @(Get-ChildItem -LiteralPath $pl.Path -File -Force -ErrorAction SilentlyContinue) }
+                foreach ($f in $found) {
+                    if (@('.pst', '.ost', '.nst') -notcontains $f.Extension.ToLower() -or $seenFiles[$f.FullName]) { continue }
+                    $seenFiles[$f.FullName] = $true
+                    $files += [pscustomobject]@{ Account = $acct; File = $f }
+                }
+            }
+        }
+        $pst = @($files | Where-Object { $_.File.Extension -eq '.pst' })
+        if ($pst.Count) { Add-Attention 'info' ('{0} found ({1}): copy them when moving this person to another PC, as they hold mail that may not be anywhere else.' -f (Get-Plural $pst.Count 'Outlook data file (.pst)' 'Outlook data files (.pst)'), (Format-Bytes ([double](@($pst | ForEach-Object { $_.File.Length }) | Measure-Object -Sum).Sum))) 'software' }
+        if (-not $classic -and -not $newOl -and -not $profRows.Count -and -not $files.Count) { return '<p class="muted">Outlook isn''t installed, and no Outlook data files were found.</p>' }
+        ConvertTo-KV ([ordered]@{
+            'Outlook (classic)' = $(if ($classic) { 'Installed: ' + $classic } else { 'Not installed' })
+            'Outlook (new)'     = $(if ($newOl) { 'Installed, version ' + $newOl.Version } else { 'Not installed' })
+        })
+        if ($profRows.Count) {
+            '<h4>Mail profiles (classic Outlook)</h4>'
+            ConvertTo-Grid $profRows ([ordered]@{ 'Account' = 'Account'; 'Profile' = 'Profile'; 'Default' = 'Default'; 'Version' = 'Version' })
+        }
+        if ($files.Count) {
+            '<h4>Data files</h4>'
+            ConvertTo-Grid @($files | Sort-Object { $_.File.Length } -Descending) ([ordered]@{
+                'Account' = 'Account'
+                'File'    = { $_.File.FullName }
+                'Kind'    = { switch ($_.File.Extension.ToLower()) { '.pst' { Badge 'PST: mail kept on this PC' 'warn' } '.ost' { 'OST: offline copy (downloads again)' } default { 'NST: offline copy' } } }
+                'Size'    = { Format-Bytes $_.File.Length }
+                'Changed' = { Format-Date $_.File.LastWriteTime -Time }
+            })
+        }
+        '<p class="muted">Looked for .pst and .ost files in each person''s Outlook folders, Documents (and its Outlook Files folder) and Desktop.</p>'
+    }
+
     New-Part 'Web browsers' {
         $browsers = @{}
         foreach ($root in @('HKLM:\SOFTWARE\Clients\StartMenuInternet', 'HKLM:\SOFTWARE\WOW6432Node\Clients\StartMenuInternet', "$userHive\Software\Clients\StartMenuInternet")) {
@@ -1484,6 +2093,13 @@ Add-Section 'software' 'Software' {
         ConvertTo-KV ([ordered]@{ 'Default browser (signed-in user)' = $(if ($progId) { '{0} ({1})' -f $defaultName, $progId }) })
         ConvertTo-Grid @($browsers.Values | Sort-Object Name) ([ordered]@{ 'Browser' = 'Name'; 'Version' = 'Version'; 'Program' = 'Path' })
     }
+
+    New-Part 'Browser extensions' {
+        $ext = @()
+        foreach ($pr in $script:userProfiles) { try { $ext += @(Get-BrowserExtensions $pr) } catch { } }
+        ConvertTo-Grid @($ext | Sort-Object Account, Browser, Profile, Name) ([ordered]@{ 'Account' = 'Account'; 'Browser' = 'Browser'; 'Profile' = 'Profile'; 'Extension' = 'Name'; 'Version' = 'Version'; 'ID' = 'Id' }) 20
+        '<p class="muted">Extensions in each person''s Chrome, Edge, Brave, Vivaldi, Opera and Firefox profiles (only the signed-in person''s without admin). Check for any the owner doesn''t recognise: adware often comes as one.</p>'
+    } -Closed
 
     New-Part 'Programs that start with Windows' {
         ConvertTo-Grid @(Get-Cim Win32_StartupCommand | Sort-Object Name) ([ordered]@{ 'Name' = 'Name'; 'Runs' = 'Command'; 'From' = 'Location'; 'For' = 'User' })
@@ -1626,6 +2242,24 @@ Add-Section 'settings' 'Settings' {
         $grid = ConvertTo-Grid @($points | Sort-Object SequenceNumber -Descending) ([ordered]@{ 'Made' = { Format-Date ([Management.ManagementDateTimeConverter]::ToDateTime($_.CreationTime)) -Time }; 'Description' = 'Description' })
         if ($grid) { $grid } else { '<p class="muted">No restore points (System Restore may be off for drive C:).</p>' }
     } -NeedsAdmin
+
+    New-Part 'Recovery environment (WinRE)' {
+        $xmlPath = Join-Path $env:SystemRoot 'System32\Recovery\ReAgent.xml'
+        $x = $null
+        try { $x = [xml](Get-Content -LiteralPath $xmlPath -Raw -ErrorAction Stop) } catch { }
+        if (-not $x) { if ($script:isAdmin) { return '<p class="muted">Couldn''t read ' + (Enc $xmlPath) + '.</p>' } else { return '<p class="muted">Needs admin: run the audit as administrator to see this.</p>' } }
+        $re = $x.WindowsRE
+        $on = [string]$re.InstallState.state -eq '1'
+        if (-not $on) { Add-Attention 'warn' 'The Windows Recovery Environment (WinRE) is turned off, so "Reset this PC" and startup repair won''t work. Turn it on (as admin) with: reagentc /enable' 'settings' }
+        $loc = $re.WinreLocation
+        ConvertTo-KV ([ordered]@{
+            'Status'         = $(if ($on) { Badge 'On' 'ok' } else { Badge 'Off' 'warn' })
+            'Where it is'    = $(if ($loc -and $loc.path) { '{0} (partition at offset {1})' -f $loc.path, $loc.offset })
+            'Boot entry'     = $(if ($re.WinreBCD -and $re.WinreBCD.id) { $re.WinreBCD.id })
+        })
+        if ($script:isAdmin) { Format-Pre (Invoke-Native (Join-Path $env:SystemRoot 'System32\reagentc.exe') @('/info')) }
+        '<p class="muted">WinRE is what "Reset this PC", startup repair and the advanced startup options run from.</p>'
+    }
 
     New-Part 'Other' {
         ConvertTo-KV ([ordered]@{
