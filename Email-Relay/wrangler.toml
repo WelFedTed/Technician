@@ -1,0 +1,16 @@
+# The email relay for the PC audit report (see README.md)
+name = "audit-email-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# who the email is from: an address at a domain you've verified in Resend
+FROM_ADDRESS = "PC Audit <audit@example.com>"
+# optional: where replies go
+# REPLY_TO = "you@example.com"
+# optional: the only addresses or domains it sends to (comma-separated); leave it out to allow any
+# ALLOWED_TO = "you@example.com, example.org"
+
+# The secrets aren't kept here. Set them with:
+#   npx wrangler secret put RESEND_API_KEY
+#   npx wrangler secret put RELAY_PASSCODE

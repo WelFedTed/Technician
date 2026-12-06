@@ -5,7 +5,8 @@
 # attention, then gets more detailed as it goes down: hardware, Windows, security, users, network,
 # software, drivers, settings and recent problems.
 #
-# It only reads: nothing on the PC is changed, and it needs no internet.
+# It only reads: nothing on the PC is changed, and it needs no internet (only the report's Email report
+# button does, to send it through your email relay: see audit-email.txt).
 # Where the report goes: the folder it's run from (the current folder, like a command-line tool), or
 # the Desktop when that folder can't be written to (eg. the USB tool on a read-only drive) or is a
 # Windows or Program Files folder (eg. System32, where a window started as admin begins).
@@ -821,7 +822,19 @@ function Get-Html {
 @media screen{:root[data-theme=dark]{@DARK@}}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg)}
-header{background:var(--head);color:#fff;padding:18px 28px}
+header{background:var(--head);color:#fff;padding:18px 28px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px 24px}
+header .mail{text-align:right}
+header .mail button{font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border:1px solid var(--btnline);border-radius:5px;background:var(--btn);color:#fff;cursor:pointer}
+#maildlg{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);padding:16px 20px;width:min(440px,92vw)}
+#maildlg::backdrop{background:rgba(0,0,0,.45)}
+#maildlg h3{margin:0 0 10px;font-size:17px}
+#maildlg label{display:block;font-weight:600;margin:8px 0}
+#maildlg input{display:block;width:100%;margin-top:3px;font:inherit;font-weight:400;padding:6px 8px;border:1px solid var(--inline);border-radius:5px;background:var(--inbg);color:var(--fg)}
+#maildlg .btns{text-align:right;margin-top:12px}
+#maildlg .btns button{font:inherit;padding:5px 16px;margin-left:8px;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--fg);cursor:pointer}
+#maildlg .btns button[type=submit]{background:var(--btn);border-color:var(--btn);color:#fff;font-weight:600}
+#maildlg .btns button:disabled{opacity:.5;cursor:default}
+.mailstatus{min-height:1.4em;font-size:13px}.mailstatus.ok{color:var(--ok);font-weight:600}.mailstatus.err{color:var(--bad)}
 header h1{margin:0;font-size:24px}
 header .sub{opacity:.85;font-size:13px;margin-top:4px}
 main{max-width:1240px;margin:0 auto;padding:16px 28px 60px}
@@ -875,7 +888,7 @@ footer{margin-top:40px;color:var(--muted);font-size:12px}
 #compare li.add{color:var(--ok)} #compare li.del{color:var(--bad)} #compare li.chg{color:var(--warn)}
 #compare details.cmp>summary{cursor:pointer;font-weight:600;margin-top:6px}
 @media print{#compare .cmpclose{display:none}}
-@media print{body{background:#fff}header{background:#fff;color:#000;padding:0 0 8px}.tools,input.filter,nav.toc{display:none}details.part{border:none}table.grid th{position:static}}
+@media print{body{background:#fff}header{background:#fff;color:#000;padding:0 0 8px}.tools,header .mail,#maildlg,input.filter,nav.toc{display:none}details.part{border:none}table.grid th{position:static}}
 '@ -creplace '@DARK@', $dark
     # (in the head, so a theme picked before shows at once rather than after a flash of the other one)
     $themeJs = @'
@@ -984,6 +997,73 @@ function cmpShow(oldHtml){
  box.scrollIntoView();
 }
 document.getElementById('cmpfile').addEventListener('change',function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){try{cmpShow(String(rd.result));}catch(e){alert('Couldn\'t compare the reports: '+e.message);}};rd.readAsText(f);this.value='';});
+// email the report: the button asks who to send it to, the subject and the relay's passcode, then posts it to your
+// email relay (Email-Relay in the Technician repo), which sends a summary with this report attached. The passcode
+// isn't kept: it's cleared when it's sent or the box is closed
+// (innerText keeps line breaks, but also the capitals some labels are shown in, so labels use their plain text)
+function mailText(el,plain){return ((plain?el.textContent:el.innerText)||el.textContent||'').replace(/[ \t\u00a0]+/g,' ').replace(/\s*\n\s*/g,'; ').trim();}
+function mailInfo(){
+ var name=mailText(document.querySelector('header h1'),true),sub=mailText(document.querySelector('header .sub'),true);
+ var m=sub.match(/audited (\d{4}-\d\d-\d\d \d\d:\d\d)/),when=m?m[1]:'',file='';
+ if(/^(file|https?):$/.test(location.protocol)){try{file=decodeURIComponent(location.pathname);}catch(e){file=location.pathname;}file=file.split(/[\/\\]/).pop();}
+ if(!/\.html?$/i.test(file))file='Audit_'+name+(when?'_'+when.replace(' ','_').replace(':',''):'')+'.html';
+ return {name:name,when:when,file:file,subject:'PC audit: '+name+(when?' ('+when+')':'')};
+}
+// the email's text: what to do, what needs attention, then the summary
+function mailSummary(){
+ var lines=[],acts=document.querySelectorAll('.cta .act .t');
+ if(acts.length){lines.push('TO DO');acts.forEach(function(a){lines.push('- '+mailText(a));});lines.push('');}
+ var att=document.querySelectorAll('ul.att li');
+ if(att.length){lines.push('NEEDS ATTENTION');att.forEach(function(li){var c=li.cloneNode(true);c.querySelectorAll('a').forEach(function(a){a.remove();});lines.push('- '+mailText(c));});lines.push('');}
+ lines.push('SUMMARY');
+ document.querySelectorAll('.tile').forEach(function(tile){
+  var k=tile.querySelector('.k'),v=tile.querySelector('.v');if(!k||!v)return;
+  var tb=v.querySelector('table');
+  if(tb){lines.push(mailText(k,true)+':');tb.querySelectorAll('tbody tr').forEach(function(tr){var c=[];for(var i=0;i<tr.children.length;i++){var x=mailText(tr.children[i]);if(x)c.push(x);}if(c.length)lines.push('  '+c.join(' \u00b7 '));});}
+  else lines.push(mailText(k,true)+': '+mailText(v));
+ });
+ lines.push('');lines.push('The full report is attached.');
+ return lines.join('\r\n');
+}
+// the report to attach: this page as it is, with the email box closed and empty, and less a comparison and the theme
+// picked here (typed values aren't part of the page's HTML, so the passcode never is)
+function mailHtml(){
+ var d=document.documentElement.cloneNode(true);
+ d.removeAttribute('data-theme');
+ var g=d.querySelector('#maildlg');if(g){g.removeAttribute('open');var st=g.querySelector('#mailstatus');if(st){st.textContent='';st.className='mailstatus';}}
+ var c=d.querySelector('#compare');if(c)c.innerHTML='';
+ return '<!DOCTYPE html>\n'+d.outerHTML;
+}
+function mailB64(s){var b=new TextEncoder().encode(s),out='';for(var i=0;i<b.length;i+=32768)out+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(out);}
+function mailStatus(text,cls){var st=document.getElementById('mailstatus');st.textContent=text;st.className='mailstatus'+(cls?' '+cls:'');}
+function mailReport(){
+ var g=document.getElementById('maildlg'),f=document.getElementById('mailform').elements,relay=g.getAttribute('data-relay')||'';
+ if(!f.subject.value)f.subject.value=mailInfo().subject;
+ if(relay)mailStatus('','');else mailStatus('Email isn\'t set up: put the address of your email relay in audit-email.txt, next to the audit script, then run the audit again.','err');
+ document.getElementById('mailsend').disabled=!relay;
+ g.showModal();
+ (f.to.value?f.passcode:f.to).focus();
+}
+function mailSend(ev){
+ ev.preventDefault();
+ var g=document.getElementById('maildlg'),f=document.getElementById('mailform').elements,btn=document.getElementById('mailsend'),relay=g.getAttribute('data-relay')||'';
+ var to=f.to.value.trim(),subject=f.subject.value.trim(),pass=f.passcode.value;
+ if(!relay)return;
+ if(!to||!subject||!pass){mailStatus('Fill in the address, the subject and the passcode.','err');return;}
+ var info=mailInfo(),body;
+ try{body=JSON.stringify({to:to,subject:subject,passcode:pass,text:mailSummary(),filename:info.file,report:mailB64(mailHtml())});}
+ catch(e){mailStatus('Couldn\'t get the report ready to send: '+e.message,'err');return;}
+ btn.disabled=true;mailStatus('Sending...','');
+ fetch(relay,{method:'POST',headers:{'Content-Type':'application/json'},body:body})
+  .then(function(r){return r.json().catch(function(){return {ok:false,message:'The email relay answered with an error ('+r.status+').'};});})
+  .then(function(j){
+   btn.disabled=false;
+   if(j&&j.ok){f.passcode.value='';mailStatus(j.message||'Sent.','ok');}
+   else{mailStatus((j&&j.message)||'It wasn\'t sent.','err');if(/passcode/i.test((j&&j.message)||'')){f.passcode.select();}}
+  })
+  .catch(function(){btn.disabled=false;mailStatus('Couldn\'t reach the email relay. Is this PC online?','err');});
+}
+document.getElementById('maildlg').addEventListener('close',function(){document.getElementById('mailform').elements.passcode.value='';});
 '@
     $sb = New-Object System.Text.StringBuilder
     $title = 'PC audit: ' + $env:COMPUTERNAME
@@ -991,8 +1071,9 @@ document.getElementById('cmpfile').addEventListener('change',function(){var f=th
     [void]$sb.Append('<title>' + (Enc $title) + '</title><style>' + $css + '</style><script>' + $themeJs + '</script></head><body>')
     $adminText = if ($script:isAdmin) { 'as administrator' } else { 'without administrator rights (some details need them)' }
     $sub = (@($script:sum['Make and model'], ('audited ' + $script:started.ToString('yyyy-MM-dd HH:mm') + ' by ' + $script:auditor + ', ' + $adminText)) | Where-Object { $_ } | ForEach-Object { Enc $_ }) -join ' &middot; '
-    [void]$sb.Append('<header><h1>' + (Enc $env:COMPUTERNAME) + '</h1><div class="sub">' + $sub + '</div>')
-    [void]$sb.Append('<div class="tools"><button onclick="setAll(true)">Expand all</button><button onclick="setAll(false)">Collapse all</button><button onclick="window.print()">Print</button><button id="theme" onclick="nextTheme()">Theme: auto</button><button onclick="pickCompare()">Compare with an earlier report</button><input type="file" id="cmpfile" accept=".html,.htm" hidden></div></header><main>')
+    [void]$sb.Append('<header><div><h1>' + (Enc $env:COMPUTERNAME) + '</h1><div class="sub">' + $sub + '</div>')
+    [void]$sb.Append('<div class="tools"><button onclick="setAll(true)">Expand all</button><button onclick="setAll(false)">Collapse all</button><button onclick="window.print()">Print</button><button id="theme" onclick="nextTheme()">Theme: auto</button><button onclick="pickCompare()">Compare with an earlier report</button><input type="file" id="cmpfile" accept=".html,.htm" hidden></div></div>')
+    [void]$sb.Append('<div class="mail"><button onclick="mailReport()" title="Sends this report by email: asks who to send it to and the subject">Email report</button></div></header><main>')
 
     # a comparison with an earlier report goes here, then what to do first (eg. the Windows 11 upgrade)
     [void]$sb.Append('<div id="compare"></div>')
@@ -1039,7 +1120,20 @@ document.getElementById('cmpfile').addEventListener('change',function(){var f=th
     }
     $took = [math]::Round(((Get-Date) - $script:started).TotalSeconds)
     [void]$sb.Append('<footer>Made by the USB tool''s audit.ps1 ' + $auditVersion + ' on ' + $script:started.ToString('yyyy-MM-dd HH:mm') + ' (' + $took + ' seconds). It only read the PC: nothing was changed. Left out on purpose: Wi-Fi passwords, BitLocker recovery keys and the full Windows product key.</footer>')
-    [void]$sb.Append('</main><script>' + $js + '</script></body></html>')
+    # the Email report box; where it sends is the address of your email relay (see Email-Relay\README.md in the
+    # repo), from audit-email.txt next to this script: its first line that isn't blank or a # comment
+    $mailRelay = ''
+    $relayFile = Join-Path $PSScriptRoot 'audit-email.txt'
+    if (Test-Path -LiteralPath $relayFile) {
+        $mailRelay = [string](@(Get-Content -LiteralPath $relayFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }) | Select-Object -First 1)
+        if ($mailRelay -notmatch '^https://[^\s"<>]+$') { $mailRelay = '' }
+    }
+    [void]$sb.Append('</main><dialog id="maildlg" data-relay="' + (Enc $mailRelay) + '"><form id="mailform" onsubmit="mailSend(event)" autocomplete="off"><h3>Email this report</h3>')
+    [void]$sb.Append('<label>To<input type="email" name="to" required placeholder="name@example.com"></label>')
+    [void]$sb.Append('<label>Subject<input type="text" name="subject" required maxlength="200"></label>')
+    [void]$sb.Append('<label>Passcode<input type="password" name="passcode" required autocomplete="off"></label>')
+    [void]$sb.Append('<div id="mailstatus" class="mailstatus" role="status"></div><div class="btns"><button type="button" onclick="document.getElementById(''maildlg'').close()">Close</button><button type="submit" id="mailsend">Send</button></div></form></dialog>')
+    [void]$sb.Append('<script>' + $js + '</script></body></html>')
     return $sb.ToString()
 }
 
