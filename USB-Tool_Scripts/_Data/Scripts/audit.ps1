@@ -15,10 +15,14 @@
 # admin (the prompt is declined, or -NoElevate) it still runs, and those parts say they need admin.
 # Sensitive things are left out: no Wi-Fi passwords, no BitLocker recovery keys, and only the last
 # 5 characters of the Windows product key.
+# Quick (-Quick, or Audit-Quick.cmd on the USB tool): only what the summary at the top needs, in a few
+# seconds; the report has the summary, To do and Needs attention, without the detailed sections.
 #
-#   audit.cmd [-NoOpen] [-NoElevate]
+#   audit.cmd [-Quick] [-NoOpen] [-NoElevate]
 
 param(
+    # a quick audit: only the summary
+    [switch]$Quick,
     # don't open the report when it's done
     [switch]$NoOpen,
     # don't ask for admin
@@ -74,7 +78,7 @@ function Start-AdminCopy([string]$OutDir, [string]$FileName, [string]$Desktop) {
     $json = @{ OutDir = $OutDir; FileName = $FileName; Desktop = $Desktop } | ConvertTo-Json -Compress
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $argLine = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Job ' + $b64
+    $argLine = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Job ' + $b64 + $(if ($Quick) { ' -Quick' })
     try { $proc = Start-Process -FilePath $ps -ArgumentList $argLine -Verb RunAs -Wait -PassThru }
     catch {
         Write-Host 'Administrator rights were not given, so the audit runs without them (a few details will say they need admin).'
@@ -370,8 +374,15 @@ function Close-Steps {
     if ($script:spinRunspace) { try { $script:spinRunspace.Dispose() } catch { }; $script:spinRunspace = $null }
 }
 
-# one collapsible part of a section; an error reading it shows in its place, so the rest of the report is kept
-function New-Part([string]$Title, [scriptblock]$Body, [switch]$Closed, [switch]$NeedsAdmin) {
+# one collapsible part of a section; an error reading it shows in its place, so the rest of the report is kept.
+# -Summary: it fills in part of the summary, so a quick audit runs it too (without showing it)
+function New-Part([string]$Title, [scriptblock]$Body, [switch]$Closed, [switch]$NeedsAdmin, [switch]$Summary) {
+    if ($Quick) {
+        if (-not $Summary) { return }
+        if ($script:spin) { $script:spin.State.Part = $Title }
+        try { [void](& $Body) } catch { }
+        return
+    }
     if ($script:spin) { $script:spin.State.Part = $Title }
     if ($NeedsAdmin -and -not $script:isAdmin) {
         $inner = '<p class="muted">Needs admin: run the audit as administrator to see this.</p>'
@@ -384,11 +395,15 @@ function New-Part([string]$Title, [scriptblock]$Body, [switch]$Closed, [switch]$
     return '<details class="part"' + $open + '><summary>' + (Enc $Title) + '</summary><div class="body">' + $inner + '</div></details>'
 }
 
-function Add-Section([string]$Id, [string]$Title, [scriptblock]$Parts) {
+# one section of the report. -Summary: some of it fills in the summary, so a quick audit runs that much (its
+# -Summary parts, and what the section works out first), and leaves the section out of the report
+function Add-Section([string]$Id, [string]$Title, [scriptblock]$Parts, [switch]$Summary) {
+    if ($Quick -and -not $Summary) { return }
     Start-Step $Title
     try { $html = (@(& $Parts) | Where-Object { $_ }) -join "`n" }
     catch { $html = '<p class="err">Couldn''t be read: ' + (Enc $_.Exception.Message) + '</p>' }
     finally { Stop-Step }
+    if ($Quick) { return }
     [void]$script:sections.Add([pscustomobject]@{ Id = $Id; Title = $Title; Html = $html })
 }
 
@@ -1170,7 +1185,11 @@ document.getElementById('maildlg').addEventListener('close',function(){document.
     [void]$sb.Append('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">')
     [void]$sb.Append('<title>' + (Enc $title) + '</title><style>' + $css + '</style><script>' + $themeJs + '</script></head><body>')
     $adminText = if ($script:isAdmin) { 'as administrator' } else { 'without administrator rights (some details need them)' }
-    $sub = (@($script:sum['Make and model'], ('audited ' + $script:started.ToString('yyyy-MM-dd HH:mm') + ' by ' + $script:auditor + ', ' + $adminText)) | Where-Object { $_ } | ForEach-Object { Enc $_ }) -join ' &middot; '
+    $kindText = if ($Quick) { 'quick audit (the summary only) ' } else { 'audited ' }
+    $sub = (@($script:sum['Make and model'], ($kindText + $script:started.ToString('yyyy-MM-dd HH:mm') + ' by ' + $script:auditor + ', ' + $adminText)) | Where-Object { $_ } | ForEach-Object { Enc $_ }) -join ' &middot; '
+    # (the sections in this report: a quick audit's "details" links have nowhere to go)
+    $inReport = @{}
+    foreach ($s in $script:sections) { $inReport[$s.Id] = $true }
     [void]$sb.Append('<header><div><h1>' + (Enc $env:COMPUTERNAME) + '</h1><div class="sub">' + $sub + '</div>')
     [void]$sb.Append('<div class="tools"><button onclick="setAll(true)">Expand all</button><button onclick="setAll(false)">Collapse all</button><button onclick="window.print()">Print</button><button id="theme" onclick="nextTheme()">Theme: auto</button><button onclick="pickCompare()">Compare with an earlier report</button><input type="file" id="cmpfile" accept=".html,.htm" hidden></div></div>')
     [void]$sb.Append('<div class="mail"><button onclick="mailReport()" title="Sends this report by email: asks who to send it to and the subject">Email report</button></div></header><main>')
@@ -1181,7 +1200,7 @@ document.getElementById('maildlg').addEventListener('close',function(){document.
         $rankA = @{ bad = 0; warn = 1; go = 2; info = 3 }
         [void]$sb.Append('<section class="cta"><h2 id="todo">To do</h2>')
         foreach ($a in @($script:actions | Sort-Object { $rankA[$_.Level] })) {
-            $link = if ($a.Section) { '<a href="#' + $a.Section + '">details</a>' } else { '' }
+            $link = if ($a.Section -and $inReport[$a.Section]) { '<a href="#' + $a.Section + '">details</a>' } else { '' }
             [void]$sb.Append('<div class="act ' + $a.Level + '"><div class="t">' + (Enc $a.Title) + '</div><div>' + (Enc $a.Text) + $link + '</div></div>')
         }
         [void]$sb.Append('</section>')
@@ -1200,26 +1219,31 @@ document.getElementById('maildlg').addEventListener('close',function(){document.
     # needs attention, worst first
     [void]$sb.Append('<h2 id="attention">Needs attention</h2>')
     if ($script:attention.Count -eq 0) {
-        [void]$sb.Append('<p><span class="b ok">Nothing found</span> No problems were found in what the audit checks.</p>')
+        $checks = if ($Quick) { 'the quick audit checks (the full audit checks much more)' } else { 'the audit checks' }
+        [void]$sb.Append('<p><span class="b ok">Nothing found</span> No problems were found in what ' + $checks + '.</p>')
     } else {
         $rank = @{ bad = 0; warn = 1; info = 2 }
         [void]$sb.Append('<ul class="att">')
         foreach ($a in @($script:attention | Sort-Object { $rank[$_.Level] })) {
-            $link = if ($a.Section) { '<a href="#' + $a.Section + '">details</a>' } else { '' }
+            $link = if ($a.Section -and $inReport[$a.Section]) { '<a href="#' + $a.Section + '">details</a>' } else { '' }
             [void]$sb.Append('<li class="' + $a.Level + '">' + (Enc $a.Text) + $link + '</li>')
         }
         [void]$sb.Append('</ul>')
     }
 
     # contents, then the sections
-    [void]$sb.Append('<nav class="toc"><b>Contents:</b> ')
-    foreach ($s in $script:sections) { [void]$sb.Append('<a href="#' + $s.Id + '">' + (Enc $s.Title) + '</a>') }
-    [void]$sb.Append('</nav>')
+    if ($script:sections.Count) {
+        [void]$sb.Append('<nav class="toc"><b>Contents:</b> ')
+        foreach ($s in $script:sections) { [void]$sb.Append('<a href="#' + $s.Id + '">' + (Enc $s.Title) + '</a>') }
+        [void]$sb.Append('</nav>')
+    } else {
+        [void]$sb.Append('<p class="muted">A quick audit: only the summary. Run the full audit (Audit.cmd) for the details: hardware, Windows, security, users, network, software, drivers, settings and recent problems.</p>')
+    }
     foreach ($s in $script:sections) {
         [void]$sb.Append('<h2 id="' + $s.Id + '">' + (Enc $s.Title) + '</h2>' + $s.Html)
     }
     $took = [math]::Round(((Get-Date) - $script:started).TotalSeconds)
-    [void]$sb.Append('<footer>Made by the USB tool''s audit.ps1 ' + $auditVersion + ' on ' + $script:started.ToString('yyyy-MM-dd HH:mm') + ' (' + $took + ' seconds). It only read the PC: nothing was changed. Left out on purpose: Wi-Fi passwords, BitLocker recovery keys and the full Windows product key.</footer>')
+    [void]$sb.Append('<footer>Made by the USB tool''s audit.ps1 ' + $auditVersion + $(if ($Quick) { ' (quick)' }) + ' on ' + $script:started.ToString('yyyy-MM-dd HH:mm') + ' (' + $took + ' seconds). It only read the PC: nothing was changed. Left out on purpose: Wi-Fi passwords, BitLocker recovery keys and the full Windows product key.</footer>')
     # the Email report box; where it sends is the address of your email relay (see Email-Relay\README.md in the
     # repo), from audit-email.txt next to this script: its first line that isn't blank or a # comment. A line
     # "passcode=..." there saves the relay's passcode, so the box doesn't ask for it
@@ -1283,7 +1307,7 @@ if ($Job) {
     $here = (Get-Location).ProviderPath
     $outDir = Get-OutputFolder $here $desktop
     if ($outDir -ne $here) { Write-Host ('The report can''t be saved in ' + $here + ', so it goes on the Desktop.') }
-    $fileName = 'Audit_{0}_{1}.html' -f ($env:COMPUTERNAME -replace '[^\w.-]', '_'), $script:started.ToString('yyyy-MM-dd_HHmm')
+    $fileName = 'Audit_{0}_{1}{2}.html' -f ($env:COMPUTERNAME -replace '[^\w.-]', '_'), $script:started.ToString('yyyy-MM-dd_HHmm'), $(if ($Quick) { '_quick' })
     if (-not (Test-Admin) -and -not $NoElevate) {
         $report = Start-AdminCopy $outDir $fileName $desktop
         if ($report) { Complete-Audit $report; exit 0 }
@@ -1293,7 +1317,8 @@ if ($Job) {
 $script:isAdmin = Test-Admin
 $script:auditor = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $adminNote = if ($script:isAdmin) { 'as administrator' } else { 'without administrator rights' }
-Write-Host ('Auditing ' + $env:COMPUTERNAME + ' (' + $adminNote + '). This takes a minute or two; nothing on the PC is changed.')
+if ($Quick) { Write-Host ('Quick audit of ' + $env:COMPUTERNAME + ' (' + $adminNote + '): the summary only. Nothing on the PC is changed.') }
+else { Write-Host ('Auditing ' + $env:COMPUTERNAME + ' (' + $adminNote + '). This takes a minute or two; nothing on the PC is changed.') }
 
 try {
 
@@ -1407,7 +1432,7 @@ if ($w11.Applies) {
 # Hardware
 # ================================================================================================
 
-Add-Section 'hardware' 'Hardware' {
+Add-Section -Summary 'hardware' 'Hardware' {
     New-Part 'System' {
         ConvertTo-KV ([ordered]@{
             'Manufacturer'           = $maker
@@ -1447,7 +1472,7 @@ Add-Section 'hardware' 'Hardware' {
         }
     }
 
-    New-Part 'Memory' {
+    New-Part -Summary 'Memory' {
         $mods = @(Get-Cim Win32_PhysicalMemory)
         $arrays = @(Get-Cim Win32_PhysicalMemoryArray | Where-Object { $_.Use -eq 3 })
         $slots = [int](($arrays | Measure-Object -Property MemoryDevices -Sum).Sum)
@@ -1480,7 +1505,7 @@ Add-Section 'hardware' 'Hardware' {
         })
     }
 
-    New-Part 'Storage' {
+    New-Part -Summary 'Storage' {
         $pd = @(); $dk = @(); $pt = @(); $vl = @()
         try { $pd = @(Get-PhysicalDisk -ErrorAction Stop | Sort-Object { [int]$_.DeviceId }) } catch { }
         try { $dk = @(Get-Disk -ErrorAction Stop) } catch { }
@@ -1605,7 +1630,7 @@ Add-Section 'hardware' 'Hardware' {
         }) 40
     }
 
-    New-Part 'Graphics' {
+    New-Part -Summary 'Graphics' {
         $gpus = @(Get-Cim Win32_VideoController)
         $gpuMem = Get-GpuMemory
         $sum['Graphics'] = (@($gpus | ForEach-Object { $_.Name }) | Where-Object { $_ }) -join "`n"
@@ -1697,7 +1722,7 @@ Add-Section 'hardware' 'Hardware' {
 # Windows
 # ================================================================================================
 
-Add-Section 'windows' 'Windows' {
+Add-Section -Summary 'windows' 'Windows' {
     $support = Get-WindowsSupport $buildNumber ([string]$cv.EditionID) ([int]$os.ProductType)
     $supportText = ''
     if ($support) {
@@ -1764,7 +1789,7 @@ Add-Section 'windows' 'Windows' {
         }
     }
 
-    New-Part 'Activation' {
+    New-Part -Summary 'Activation' {
         $lic = @(Get-Cim SoftwareLicensingProduct -Filter "ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f' AND PartialProductKey IS NOT NULL")
         $svc = @(Get-Cim SoftwareLicensingService)[0]
         $statusNames = @{ 0 = 'Not activated'; 1 = 'Activated'; 2 = 'Grace period (new install)'; 3 = 'Grace period (hardware changed)'; 4 = 'Grace period (not genuine)'; 5 = 'Not activated'; 6 = 'Extended grace period' }
@@ -1879,8 +1904,8 @@ foreach ($r in $roots) {
 
 $script:programs = $programs
 
-Add-Section 'security' 'Security' {
-    New-Part 'Antivirus and firewall' {
+Add-Section -Summary 'security' 'Security' {
+    New-Part -Summary 'Antivirus and firewall' {
         $av = @(Get-Cim AntiVirusProduct 'root\SecurityCenter2')
         $avRows = foreach ($a in $av) {
             $hex = '{0:X6}' -f [int]$a.productState
@@ -1925,7 +1950,7 @@ Add-Section 'security' 'Security' {
         })
     }
 
-    New-Part 'Device security' {
+    New-Part -Summary 'Device security' {
         $tpmText = ''
         if ($script:isAdmin) {
             $t = @(Get-Cim Win32_Tpm 'root\cimv2\Security\MicrosoftTpm')[0]
@@ -2011,7 +2036,7 @@ $sum['Security'] = $secParts -join "`n"
 # Users
 # ================================================================================================
 
-Add-Section 'users' 'Users and accounts' {
+Add-Section -Summary 'users' 'Users and accounts' {
     $ds = Get-DsReg
     $joined = if ($cs.PartOfDomain) { 'Domain: ' + $cs.Domain } elseif ($ds['AzureAdJoined'] -eq 'YES') { 'Microsoft Entra ID' + $(if ($ds['TenantName']) { ': ' + $ds['TenantName'] }) } else { 'Workgroup: ' + $cs.Workgroup }
     if ($cs.PartOfDomain -and $ds['AzureAdJoined'] -eq 'YES') { $joined += ' (and Entra ID)' }
@@ -2105,11 +2130,16 @@ Add-Section 'users' 'Users and accounts' {
 # Network
 # ================================================================================================
 
-Add-Section 'network' 'Network' {
+Add-Section -Summary 'network' 'Network' {
     $adapters = @()
     try { $adapters = @(Get-NetAdapter -ErrorAction Stop) } catch { }
     $ipcfg = @{}
-    try { foreach ($c in @(Get-NetIPConfiguration -All -Detailed -ErrorAction Stop)) { $ipcfg[[int]$c.InterfaceIndex] = $c } } catch { }
+    if ($Quick) {
+        # (the summary only needs the IPv4 addresses, which this reads much faster)
+        try { foreach ($g in @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop | Group-Object InterfaceIndex)) { $ipcfg[[int]$g.Name] = [pscustomobject]@{ IPv4Address = @($g.Group) } } } catch { }
+    } else {
+        try { foreach ($c in @(Get-NetIPConfiguration -All -Detailed -ErrorAction Stop)) { $ipcfg[[int]$c.InterfaceIndex] = $c } } catch { }
+    }
     $dhcp = @{}
     try { foreach ($i in @(Get-NetIPInterface -AddressFamily IPv4 -ErrorAction Stop)) { $dhcp[[int]$i.ifIndex] = [string]$i.Dhcp } } catch { }
     $netLines = @()

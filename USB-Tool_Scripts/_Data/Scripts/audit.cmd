@@ -9,7 +9,9 @@ rem or is a Windows folder, it goes on the Desktop. It's named Audit_<PC name>_<
 rem It asks for admin, as a few details need it (BitLocker, TPM, disk wear, restore points); without admin it
 rem still runs, and those details say they need admin. The work is done by audit.ps1, next to this script.
 rem
-rem   audit.cmd [-NoOpen] [-NoElevate]
+rem   audit.cmd [-Quick] [-NoOpen] [-NoElevate]
+rem     -Quick       a quick audit, in a few seconds: only the summary (no detailed sections), in
+rem                  Audit_<PC name>_<date>_<time>_quick.html
 rem     -NoOpen      don't open the report in the browser when it's done
 rem     -NoElevate   don't ask for admin
 setlocal
