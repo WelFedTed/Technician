@@ -93,7 +93,8 @@ export async function handle(request, env, connect) {
     });
   } catch (e) {
     if (e instanceof MailError && e.step === 'sign-in') {
-      return reply(502, "The mail account wouldn't let the relay sign in. Check SMTP_USER and SMTP_PASS, and that POP3 & IMAP access is on in the mail account's settings.");
+      // (with the mail server's own reply, which says why: eg. a wrong password, or the account blocked)
+      return reply(502, "The mail account wouldn't let the relay sign in. Check SMTP_USER and SMTP_PASS, and that POP3 & IMAP access is on in the mail account's settings. The mail server said: " + e.message);
     }
     if (e instanceof MailError && e.step === 'to') return reply(502, 'The mail account turned down that address: ' + e.message);
     return reply(502, "Couldn't send it through the mail account: " + (e && e.message ? e.message : String(e)));
