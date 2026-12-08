@@ -969,7 +969,7 @@ function Get-Html {
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg)}
 header{background:var(--head);color:#fff;padding:18px 28px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px 24px}
-header .mail{text-align:right}
+header .mail{text-align:right;margin-left:auto}
 header .mail button{font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border:1px solid var(--btnline);border-radius:5px;background:var(--btn);color:#fff;cursor:pointer}
 #maildlg{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);padding:16px 20px;width:min(440px,92vw)}
 #maildlg::backdrop{background:rgba(0,0,0,.45)}
@@ -1035,6 +1035,14 @@ footer{margin-top:40px;color:var(--muted);font-size:12px}
 #compare li.add{color:var(--ok)} #compare li.del{color:var(--bad)} #compare li.chg{color:var(--warn)}
 #compare details.cmp>summary{cursor:pointer;font-weight:600;margin-top:6px}
 @media print{#compare .cmpclose{display:none}}
+header .search{margin-top:8px;white-space:nowrap}
+header .search input{font:inherit;font-size:13px;width:250px;max-width:60vw;padding:5px 9px;border:1px solid var(--inline);border-radius:5px;background:var(--inbg);color:var(--fg);vertical-align:middle}
+header .search input::-webkit-search-cancel-button{display:none}
+header .search button{font:inherit;font-size:12px;padding:4px 9px;margin-left:5px;border:1px solid var(--btnline);border-radius:5px;background:var(--btn);color:#fff;cursor:pointer;vertical-align:middle}
+header .search button[hidden]{display:none}
+.searchnote{font-size:12px;opacity:.85;min-height:1.3em;margin-top:3px}
+.sx-hide{display:none!important}
+mark.sx{background:#ffe066;color:#1d2330;border-radius:2px;padding:0 1px}
 @media print{body{background:#fff}header{background:#fff;color:#000;padding:0 0 8px}.tools,header .mail,#maildlg,input.filter,nav.toc{display:none}details.part{border:none}table.grid th{position:static}}
 '@ -creplace '@DARK@', $dark
     # (in the head, so a theme picked before shows at once rather than after a flash of the other one)
@@ -1144,6 +1152,142 @@ function cmpShow(oldHtml){
  box.scrollIntoView();
 }
 document.getElementById('cmpfile').addEventListener('change',function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){try{cmpShow(String(rd.result));}catch(e){alert('Couldn\'t compare the reports: '+e.message);}};rd.readAsText(f);this.value='';});
+// search the report: the sections' details (Hardware, Windows, ...) show only what has all of the words typed, in any
+// case: the rows (and lines) with them, marked, and the parts and sections they're in, opened; a part or section whose
+// own title has them shows whole, and so does what's under a heading in a part (eg. a graphics card's name) that has them. To do, the summary and Needs attention always show. Clearing it shows everything
+// again, with the parts open or closed as they were before the search. (Hidden with the sx-hide class, so a table's own
+// filter box, which hides rows itself, still works alongside it)
+var sx={secs:null,timer:0,on:false,run:0};
+function sxNorm(s){return (s||'').replace(/\s+/g,' ').toLowerCase();}
+function sxHas(text,words){for(var i=0;i<words.length;i++){if(text.indexOf(words[i])<0)return false;}return true;}
+function sxShow(el,show){if(!el)return;if(!show){el.classList.add('sx-hide');return;}if(el.classList.contains('sx-hide')){el.classList.remove('sx-hide');if(!el.className)el.removeAttribute('class');}}
+// the things a search shows or hides in a part: table rows (not headings), paragraphs and pre blocks (not those in a
+// row), each with the part's heading (h4) it's under, if any
+function sxItems(body){
+ var out=[],h4=null;
+ for(var i=0;i<body.children.length;i++){var k=body.children[i];if(k.tagName==='H4')h4=k;k._sxh=h4;}
+ body.querySelectorAll('tr,p,pre').forEach(function(el){
+  if(el.tagName==='TR'){if(el.parentNode.tagName==='THEAD'||el.parentElement.closest('tr'))return;}
+  else if(el.closest('tr'))return;
+  var kid=el;while(kid.parentElement&&kid.parentElement!==body)kid=kid.parentElement;
+  var h=kid._sxh||null;
+  out.push({el:el,kid:kid,text:sxNorm(el.textContent),h4:h,h4text:h?sxNorm(h.textContent):'',ok:false});
+ });
+ return out;
+}
+// the sections (as the contents list them) and their parts, read once
+function sxRead(){
+ if(sx.secs)return sx.secs;
+ sx.secs=[];
+ document.querySelectorAll('nav.toc a').forEach(function(a){
+  var h=document.getElementById(a.getAttribute('href').slice(1));if(!h)return;
+  var sec={h:h,link:a,title:sxNorm(h.textContent),parts:[],other:[]};
+  for(var el=h.nextElementSibling;el&&el.tagName!=='H2'&&el.tagName!=='FOOTER';el=el.nextElementSibling){
+   if(el.matches('details.part')){
+    var sm=el.querySelector('summary'),b=el.querySelector('.body');
+    sec.parts.push({el:el,sum:sm,body:b,title:sxNorm(sm?sm.textContent:''),items:b?sxItems(b):[]});
+   }else sec.other.push({el:el,text:sxNorm(el.textContent)});
+  }
+  sx.secs.push(sec);
+ });
+ return sx.secs;
+}
+function sxMark(els,words){
+ var re=new RegExp(words.map(function(w){return w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}).join('|'),'gi'),n=0;
+ for(var i=0;i<els.length&&n<3000;i++){
+  var tw=document.createTreeWalker(els[i],NodeFilter.SHOW_TEXT,null),nodes=[],t;
+  while((t=tw.nextNode()))nodes.push(t);
+  nodes.forEach(function(t){
+   if(n>=3000)return;
+   var s=t.nodeValue,m,last=0,frag=null;re.lastIndex=0;
+   while((m=re.exec(s))){
+    if(!m[0].length){re.lastIndex++;continue;}
+    frag=frag||document.createDocumentFragment();
+    if(m.index>last)frag.appendChild(document.createTextNode(s.slice(last,m.index)));
+    var mk=document.createElement('mark');mk.className='sx';mk.textContent=m[0];frag.appendChild(mk);
+    last=m.index+m[0].length;n++;
+   }
+   if(frag){if(last<s.length)frag.appendChild(document.createTextNode(s.slice(last)));t.parentNode.replaceChild(frag,t);}
+  });
+ }
+}
+function sxUnmark(root){
+ var parents=[];
+ root.querySelectorAll('mark.sx').forEach(function(m){var p=m.parentNode;p.replaceChild(m.ownerDocument.createTextNode(m.textContent),m);if(parents.indexOf(p)<0)parents.push(p);});
+ parents.forEach(function(p){p.normalize();});
+}
+// no search: everything shows again, the parts as they were (root: this page, or the copy that's emailed)
+function sxClear(root){
+ sxUnmark(root);
+ root.querySelectorAll('.sx-hide').forEach(function(el){sxShow(el,true);});
+ root.querySelectorAll('[data-sxopen]').forEach(function(d){if(d.getAttribute('data-sxopen')==='1')d.setAttribute('open','');else d.removeAttribute('open');d.removeAttribute('data-sxopen');});
+ var n=root.querySelector('#searchnote');if(n)n.textContent='';
+ var c=root.querySelector('#searchclear');if(c)c.setAttribute('hidden','');
+ if(root===document)sx.on=false;
+}
+function sxRun(){
+ var box=document.getElementById('search');if(!box)return;
+ var q=sxNorm(box.value).trim(),words=q?q.split(' '):[];
+ if(!words.length){sxClear(document);return;}
+ document.getElementById('searchclear').hidden=false;
+ sxUnmark(document);
+ var secs=sxRead(),hits=0,marks=[],run=++sx.run;
+ if(!sx.on){secs.forEach(function(sec){sec.parts.forEach(function(p){p.el.setAttribute('data-sxopen',p.el.open?'1':'0');});});sx.on=true;}
+ secs.forEach(function(sec){
+  var secAll=sxHas(sec.title,words),secShown=secAll;
+  if(secAll){marks.push(sec.h);hits++;}
+  sec.parts.forEach(function(p){
+   if(p.body)p.body.querySelectorAll('.sx-hide').forEach(function(el){sxShow(el,true);});
+   var show=false;
+   if(secAll||sxHas(p.title,words)){
+    show=true;
+    if(!secAll){marks.push(p.sum);hits++;}
+   }else{
+    var got=0,heads=[];
+    p.items.forEach(function(it){
+     var own=sxHas(it.text,words),byHead=!own&&!!it.h4&&sxHas(it.h4text,words);
+     it.ok=own||byHead;
+     if(own){got++;marks.push(it.el);}
+     if(byHead&&heads.indexOf(it.h4)<0){heads.push(it.h4);got++;}
+     if(it.ok)it.kid._sx=run;
+    });
+    if(got){
+     show=true;hits+=got;
+     p.items.forEach(function(it){sxShow(it.el,it.ok);});
+     // (what's around them: a table without one, its filter box, and a heading (h4) with none under it are hidden)
+     var kids=p.body.children,has=false;
+     for(var i=kids.length-1;i>=0;i--){
+      var k=kids[i];
+      if(k.tagName==='H4'){sxShow(k,has);if(has)marks.push(k);has=false;continue;}
+      var h=k._sx===run;
+      if(k.matches('input.filter')){var nx=k.nextElementSibling;h=!!nx&&nx._sx===run;}
+      sxShow(k,h);if(h)has=true;
+     }
+    }
+   }
+   sxShow(p.el,show);
+   if(show){p.el.open=true;secShown=true;}
+  });
+  sec.other.forEach(function(o){var ok=secAll||sxHas(o.text,words);sxShow(o.el,ok);if(ok){secShown=true;if(!secAll){marks.push(o.el);hits++;}}});
+  sxShow(sec.h,secShown);sxShow(sec.link,secShown);
+ });
+ sxMark(marks,words);
+ document.getElementById('searchnote').textContent=hits?(hits+(hits===1?' match':' matches')):'No matches';
+}
+(function(){
+ var box=document.getElementById('search');if(!box)return;
+ box.addEventListener('input',function(){clearTimeout(sx.timer);sx.timer=setTimeout(sxRun,150);});
+ box.addEventListener('keydown',function(e){if(e.key==='Escape'&&box.value){e.preventDefault();box.value='';clearTimeout(sx.timer);sxRun();}});
+ document.getElementById('searchclear').addEventListener('click',function(){box.value='';clearTimeout(sx.timer);sxRun();box.focus();});
+ // (a link to something the search hides, eg. Needs attention's "details": the search is cleared, so it's there to go to)
+ document.addEventListener('click',function(e){
+  var a=e.target.closest?e.target.closest('a[href^="#"]'):null;if(!a||!box.value)return;
+  var t=document.getElementById(a.getAttribute('href').slice(1));
+  if(t&&t.closest('.sx-hide')){box.value='';clearTimeout(sx.timer);sxRun();}
+ });
+ // (a search the browser kept when the page was reloaded)
+ if(box.value)sxRun();
+})();
 // email the report: the button asks who to send it to, the subject and the relay's passcode, then posts it to your
 // email relay (Email-Relay in the Technician repo), which sends a summary with this report attached. When the passcode
 // is saved in audit-email.txt, the report has it and the box doesn't ask (but the copy it attaches leaves it out). A typed
@@ -1173,14 +1317,15 @@ function mailSummary(){
  lines.push('');lines.push('The full report is attached.');
  return lines.join('\r\n');
 }
-// the report to attach: this page as it is, with the email box closed and empty, and less a comparison and the theme
-// picked here. The passcode isn't in it: a typed one isn't part of the page's HTML, and a saved one is taken out (so
+// the report to attach: this page as it is, with the email box closed and empty, and less a comparison, a search and
+// the theme picked here. The passcode isn't in it: a typed one isn't part of the page's HTML, and a saved one is taken out (so
 // whoever gets the email would have to type it)
 function mailHtml(){
  var d=document.documentElement.cloneNode(true);
  d.removeAttribute('data-theme');
  var g=d.querySelector('#maildlg');if(g){g.removeAttribute('open');g.removeAttribute('data-passcode');var st=g.querySelector('#mailstatus');if(st){st.textContent='';st.className='mailstatus';}var pr=g.querySelector('#mailpass');if(pr){pr.hidden=false;var pi=pr.querySelector('input');if(pi)pi.required=true;}}
  var c=d.querySelector('#compare');if(c)c.innerHTML='';
+ sxClear(d);
  return '<!DOCTYPE html>\n'+d.outerHTML;
 }
 function mailB64(s){var b=new TextEncoder().encode(s),out='';for(var i=0;i<b.length;i+=32768)out+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(out);}
@@ -1228,7 +1373,12 @@ document.getElementById('maildlg').addEventListener('close',function(){document.
     foreach ($s in $script:sections) { $inReport[$s.Id] = $true }
     [void]$sb.Append('<header><div><h1>' + (Enc $env:COMPUTERNAME) + '</h1><div class="sub">' + $sub + '</div>')
     [void]$sb.Append('<div class="tools"><button onclick="setAll(true)">Expand all</button><button onclick="setAll(false)">Collapse all</button><button onclick="window.print()">Print</button><button id="theme" onclick="nextTheme()">Theme: auto</button><button onclick="pickCompare()">Compare with an earlier report</button><input type="file" id="cmpfile" accept=".html,.htm" hidden></div></div>')
-    [void]$sb.Append('<div class="mail"><button onclick="mailReport()" title="Sends this report by email: asks who to send it to and the subject">Email report</button></div></header><main>')
+    [void]$sb.Append('<div class="mail"><button onclick="mailReport()" title="Sends this report by email: asks who to send it to and the subject">Email report</button>')
+    # (the search box, for the sections' details: a quick audit's report has none, so it has no box)
+    if ($script:sections.Count) {
+        [void]$sb.Append('<div class="search"><input type="search" id="search" placeholder="Search this report" aria-label="Search this report" autocomplete="off" spellcheck="false" title="Shows only what has all of these words in the details below (To do, the summary and Needs attention always show). Esc clears it"><button type="button" id="searchclear" title="Clear the search (Esc)" hidden>&times;</button><div id="searchnote" class="searchnote" role="status"></div></div>')
+    }
+    [void]$sb.Append('</div></header><main>')
 
     # a comparison with an earlier report goes here, then what to do first (eg. the Windows 11 upgrade)
     [void]$sb.Append('<div id="compare"></div>')
